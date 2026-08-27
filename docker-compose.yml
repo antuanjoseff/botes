@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=botes_db
+      - POSTGRES_USER=botes_user
+      - POSTGRES_PASSWORD=M1b0t3s!
+    networks:
+      - webproxy # 🌐 Unificat a la xarxa global
+
+  web:
+    build: .
+    restart: unless-stopped
+    command: gunicorn botes.wsgi:application --bind 0.0.0.0:8000
+    volumes:
+      - .:/app
+    environment:
+      - DATABASE_URL=postgres://botes_user:M1b0t3s!@db:5432/botes_db
+    networks:
+      - webproxy # 🌐 Unificat a la xarxa global
+    depends_on:
+      - db
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=webproxy"
+      # Routers per a /, /admin i /static redirigits al port 8000
+      - "traefik.http.routers.botes.rule=Host(`trackio.es`) && (PathPrefix(`/botes`) || PathPrefix(`/admin`) || PathPrefix(`/static`))"
+      - "traefik.http.routers.botes.entrypoints=websecure"
+      - "traefik.http.routers.botes.tls=true"
+      - "traefik.http.routers.botes.tls.certresolver=elsmeuscertificats"
+      - "traefik.http.routers.botes.service=botes-svc"
+      - "traefik.http.services.botes-svc.loadbalancer.server.port=8000"
+
+
+volumes:
+  postgres_data:
+
+networks:
+  webproxy:
+    external: true
