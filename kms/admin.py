@@ -107,7 +107,8 @@ class KmsAdmin(gisadmin.GISModelAdmin):
     def get_ordering(self, request):
         return ['-date']
 
-    exclude = ('botes',)
+    # elevations i timestamps s'emplenen automàticament en pujar el GPX
+    exclude = ('botes', 'elevations', 'timestamps')
 
 
 admin.site.register(Botes, BotesAdmin)

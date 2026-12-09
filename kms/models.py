@@ -75,9 +75,16 @@ class Kms(models.Model):
 
     gpx_file = models.FileField(upload_to=GPX_Folder, default=None, null=True, blank=True)
     geom = models.MultiLineStringField(default=None, null=True, dim=2, blank=True)
+    # Alçada i instant de cada node del track. NULL per a les rutes antigues.
+    elevations = ArrayField(models.FloatField(null=True), default=None, null=True, blank=True,
+                            verbose_name="Alçades (m)")
+    timestamps = ArrayField(models.DateTimeField(null=True), default=None, null=True, blank=True,
+                            verbose_name="Marques de temps")
 
     def save(self, *args, **kwargs):
         self.geom = None
+        self.elevations = None
+        self.timestamps = None
 
         # 1. Guardem primer perquè Django processi el fitxer pujat i el desi al disc
         super(Kms, self).save(*args, **kwargs)
@@ -100,6 +107,9 @@ class Kms(models.Model):
                                 ar_elevations.append(point.elevation)
                                 ar_times.append(point.time)
                             new_track_segment = LineString(track_list_of_points)
+                            # Alçades i timestamps alineats amb els nodes del segment
+                            self.elevations = ar_elevations
+                            self.timestamps = ar_times
 
                         self.geom = MultiLineString(new_track_segment)
 
