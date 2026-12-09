@@ -6,7 +6,17 @@ from django.contrib.gis import admin as gisadmin
 from django.contrib.gis.forms.widgets import OSMWidget
 from django.contrib.gis.forms.widgets import OpenLayersWidget
 from django.contrib.gis.forms.widgets import BaseGeometryWidget
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404, HttpResponse
+from django.urls import path, reverse
+from django.utils.html import format_html
+from django.utils.decorators import method_decorator
+from django.views.decorators.http import require_GET
+import gpxpy.gpx
+import logging
 import re
+
+logger = logging.getLogger(__name__)
 
 class CustomBotesFilter(admin.SimpleListFilter):
     title = 'Per bota'
@@ -80,6 +90,23 @@ class CustomGeoWidget(BaseGeometryWidget):
             geom.srid = self.map_srid
         return geom
 
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        if 'geom_type' not in context:
+            widget = context['widget']
+            widget_attrs = widget['attrs']
+            context.update(
+                id=widget_attrs.get('id', f'id_{name}'),
+                name=widget['name'],
+                geom_type=widget_attrs['geom_name'],
+                map_srid=widget_attrs['map_srid'],
+                display_raw=widget_attrs['display_raw'],
+                default_zoom=widget_attrs['default_zoom'],
+                default_lat=widget_attrs['default_lat'],
+                default_lon=widget_attrs['default_lon'],
+            )
+        return context
+
     def __init__(self, attrs=None):
         super().__init__()
         for key in ("default_lon", "default_lat", "default_zoom"):
@@ -93,7 +120,7 @@ class KmsAdmin(gisadmin.GISModelAdmin):
     list_filter = (CustomBotesFilter,)
     gis_widget = CustomGeoWidget
     ordering = ('-date', 'distancia', 'ruta')
-    list_display = ("ruta", "date", "distancia","gpx_file",)
+    list_display = ("ruta", "date", "distancia", "gpx_file", "descarregar_gpx")
     
 
     class Meta:
@@ -102,7 +129,61 @@ class KmsAdmin(gisadmin.GISModelAdmin):
         }
     
     def get_readonly_fields(self, request, obj=None):
-        return []
+        return ['descarregar_gpx'] if obj else []
+
+    def get_urls(self):
+        return [
+            path(
+                '<path:object_id>/gpx/',
+                self.admin_site.admin_view(self.download_gpx),
+                name='kms_kms_download_gpx',
+            ),
+        ] + super().get_urls()
+
+    @admin.display(description='GPX')
+    def descarregar_gpx(self, obj):
+        if not obj.gpx_file and not obj.geom:
+            return 'Sense traçat'
+        url = reverse('admin:kms_kms_download_gpx', args=[obj.pk], current_app=self.admin_site.name)
+        return format_html('<a href="{}">Descarregar GPX</a>', url)
+
+    @method_decorator(require_GET)
+    def download_gpx(self, request, object_id):
+        obj = self.get_object(request, object_id)
+        if obj is None:
+            raise Http404("No s'ha trobat la ruta.")
+        if not self.has_view_or_change_permission(request, obj):
+            raise PermissionDenied
+
+        filename = f'ruta-{obj.pk}.gpx'
+        if obj.gpx_file:
+            try:
+                original = obj.gpx_file.storage.open(obj.gpx_file.name, 'rb')
+            except FileNotFoundError:
+                logger.warning("No s'ha trobat el GPX original de la ruta %s.", obj.pk)
+            else:
+                return FileResponse(
+                    original, as_attachment=True, filename=filename,
+                    content_type='application/gpx+xml',
+                )
+
+        if not obj.geom or obj.geom.empty:
+            raise Http404("Aquesta ruta no té cap fitxer GPX ni geometria disponible.")
+
+        gpx = gpxpy.gpx.GPX()
+        track = gpxpy.gpx.GPXTrack(name=obj.ruta)
+        gpx.tracks.append(track)
+        for line in obj.geom:
+            segment = gpxpy.gpx.GPXTrackSegment()
+            track.segments.append(segment)
+            for coords in line.coords:
+                segment.points.append(gpxpy.gpx.GPXTrackPoint(
+                    latitude=coords[1], longitude=coords[0],
+                    elevation=coords[2] if len(coords) > 2 else None,
+                ))
+        response = HttpResponse(gpx.to_xml(version='1.1'), content_type='application/gpx+xml')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
 
     def get_ordering(self, request):
         return ['-date']

@@ -11,7 +11,7 @@
 <div id="{{ id }}_div_map" class="dj_map_wrapper">
     {# RemovedInDjango51Warning: when the deprecation ends, remove data-width and data-height attributes. #}
     <div id="track-length"></div>
-    <div id="{{ id }}_map" class="dj_map" data-width="{{ map_width }}" data-height="{{ map_height }}"></div>
+    <div id="{{ id }}_map" class="dj_map" data-width="{{ map_width|default:600 }}" data-height="{{ map_height|default:400 }}"></div>
     {% if not disabled %}<span class="clear_features"><a href="">{% translate "Delete all Features" %}</a></span>{% endif %}
     {% if display_raw %}<p>{% translate "Debugging window (serialized value)" %}</p>{% endif %}
     <textarea id="{{ id }}" class="vSerializedField required" cols="150" rows="10" name="{{ name }}"
@@ -24,18 +24,16 @@
         {% endblock %}
         {% block options %}var options = {
             base_layer: base_layer,
-            geom_name: '{{ geom_type }}',
-            id: '{{ id }}',
-            map_id: '{{ id }}_map',
+            geom_name: '{{ geom_type|escapejs }}',
+            id: '{{ id|escapejs }}',
+            map_id: '{{ id|escapejs }}_map',
             map_srid: {{ map_srid|unlocalize }},
-            name: '{{ name }}',
-            default_lat: 41.95,
-            default_lon: 3,
-            default_zoom: {{default_zoom}},
-            default_lat: {{default_lat}},
-            default_lon: {{default_lon}},
+            name: '{{ name|escapejs }}',
+            default_zoom: {{ default_zoom|unlocalize }},
+            default_lat: {{ default_lat|unlocalize }},
+            default_lon: {{ default_lon|unlocalize }},
         };
         {% endblock %}
-        var {{ module }} = new MapWidget(options);
+        new MapWidget(options);
     </script>
 </div>
