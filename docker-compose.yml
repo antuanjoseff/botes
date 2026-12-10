@@ -26,14 +26,13 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=webproxy"
-      # Routers per a /, /admin i /static redirigits al port 8000
-      - "traefik.http.routers.botes.rule=Host(`trackio.es`) && (PathPrefix(`/botes`) || PathPrefix(`/admin`) || PathPrefix(`/static`))"
+      - "traefik.http.routers.botes.rule=(Host(`trackio.es`) || Host(`www.trackio.es`)) && (PathPrefix(`/botes`) || PathPrefix(`/static`))"
+      - "traefik.http.routers.botes.priority=100"
       - "traefik.http.routers.botes.entrypoints=websecure"
       - "traefik.http.routers.botes.tls=true"
       - "traefik.http.routers.botes.tls.certresolver=elsmeuscertificats"
       - "traefik.http.routers.botes.service=botes-svc"
       - "traefik.http.services.botes-svc.loadbalancer.server.port=8000"
-
 
 volumes:
   postgres_data:
