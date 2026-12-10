@@ -82,15 +82,19 @@ class Kms(models.Model):
                             verbose_name="Marques de temps")
 
     def save(self, *args, **kwargs):
-        self.geom = None
-        self.elevations = None
-        self.timestamps = None
+        # Solo limpiamos si se va a procesar un nuevo archivo GPX
+        is_new_gpx_upload = bool(self.gpx_file and self.gpx_file.name)
+        
+        if is_new_gpx_upload:
+            self.geom = None
+            self.elevations = None
+            self.timestamps = None
 
         # 1. Guardem primer perquè Django processi el fitxer pujat i el desi al disc
         super(Kms, self).save(*args, **kwargs)
 
-        # 2. Comprovem si s'ha pujat un fitxer GPX
-        if self.gpx_file:
+        # 2. Comprovem si s'ha pujat un fitxer GPX nou
+        if is_new_gpx_upload:
             # Utilitzem 'self.gpx_file.path' que obté automàticament la ruta correcta de producció a Docker
             with open(self.gpx_file.path, 'r', encoding='utf-8') as f:
                 gpx = gpxpy.parse(f)
@@ -119,8 +123,8 @@ class Kms(models.Model):
                         self.elevations = all_elevations
                         self.timestamps = all_times
 
-            # 3. Tornem a guardar ara que ja hem calculat i assignat la geometria (self.geom)
-            super(Kms, self).save(*args, **kwargs)
+                # 3. Tornem a guardar ara que ja hem calculat i assignat la geometria (self.geom)
+                super(Kms, self).save(*args, **kwargs)
 
 
     def __str__(self):
