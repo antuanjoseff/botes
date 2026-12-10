@@ -11,3 +11,6 @@ markdown-it-py==3.0.0
 plotly>=5.15.0
 numpy>=2.3.0
 gpxpy
+djangorestframework>=3.14.0
+django-filter>=24.1
+django-cors-headers>=4.3.0

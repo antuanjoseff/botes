@@ -1,0 +1,83 @@
+import axios from 'axios'
+
+const API_BASE_URL = '/botes/api'
+
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+export const fetchTracks = async (filters = {}) => {
+  try {
+    const params = new URLSearchParams()
+    
+    if (filters.ruta) params.append('ruta', filters.ruta)
+    if (filters.distance_min) params.append('distance_min', filters.distance_min)
+    if (filters.distance_max) params.append('distance_max', filters.distance_max)
+    if (filters.date_from) params.append('date_from', filters.date_from)
+    if (filters.date_to) params.append('date_to', filters.date_to)
+    if (filters.bbox) params.append('bbox', filters.bbox)
+    if (filters.page) params.append('page', filters.page)
+    if (filters.ordering) params.append('ordering', filters.ordering)
+    if (filters.limit) params.append('limit', filters.limit)
+    
+    const response = await apiClient.get('/kms/', { params })
+    return {
+      results: response.data.results || [],
+      count: response.data.count || 0,
+      next: response.data.next || null,
+      previous: response.data.previous || null,
+    }
+  } catch (error) {
+    console.error('Error fetching tracks:', error)
+    throw error
+  }
+}
+
+export const fetchTrackDetail = async (trackId) => {
+  try {
+    const response = await apiClient.get(`/kms/${trackId}/`)
+    return response.data
+  } catch (error) {
+    console.error('Error fetching track detail:', error)
+    throw error
+  }
+}
+
+export const fetchTracksGeoJSON = async (filters = {}) => {
+  try {
+    const params = new URLSearchParams()
+    
+    if (filters.ruta) params.append('ruta', filters.ruta)
+    if (filters.distance_min) params.append('distance_min', filters.distance_min)
+    if (filters.distance_max) params.append('distance_max', filters.distance_max)
+    if (filters.date_from) params.append('date_from', filters.date_from)
+    if (filters.date_to) params.append('date_to', filters.date_to)
+    if (filters.bbox) params.append('bbox', filters.bbox)
+    
+    const response = await apiClient.get('/kms/geojson_all/', { params })
+    return response.data
+  } catch (error) {
+    console.error('Error fetching GeoJSON tracks:', error)
+    throw error
+  }
+}
+
+export const fetchStats = async (filters = {}) => {
+  try {
+    const params = new URLSearchParams()
+    
+    if (filters.distance_min) params.append('distance_min', filters.distance_min)
+    if (filters.distance_max) params.append('distance_max', filters.distance_max)
+    if (filters.date_from) params.append('date_from', filters.date_from)
+    if (filters.date_to) params.append('date_to', filters.date_to)
+    
+    const response = await apiClient.get('/kms/stats/', { params })
+    return response.data
+  } catch (error) {
+    console.error('Error fetching stats:', error)
+    throw error
+  }
+}

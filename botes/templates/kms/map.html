@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trackio - Explorador de Rutes</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body, html {
+            width: 100%;
+            height: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+        
+        #app {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+    
+    {% if not debug %}
+        <!-- Producción: cargar archivos compilados -->
+        {% load static %}
+        <script type="module" src="{% static 'dist/index.js' %}"></script>
+        <link rel="stylesheet" href="{% static 'dist/index.css' %}">
+    {% else %}
+        <!-- Desarrollo: Vite dev server (si está disponible) -->
+        <script type="module">
+            import { createApp } from 'http://localhost:5173/@vite/client'
+            import App from 'http://localhost:5173/src/main.js'
+        </script>
+    {% endif %}
+</body>
+</html>
