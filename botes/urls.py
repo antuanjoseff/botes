@@ -12,7 +12,7 @@ def serve_frontend(request):
     raise FileNotFoundError("Frontend not found")
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('botes/admin/', admin.site.urls),
     path('botes/', include('kms.urls')),
     path('botes/api/', include('kms.api_urls')),
     path('botes/map/', serve_frontend),
@@ -22,6 +22,7 @@ urlpatterns = [
 frontend_dist = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'botes/templates/kms/dist')
 if os.path.exists(frontend_dist):
     urlpatterns += static('/botes/map/assets/', document_root=os.path.join(frontend_dist, 'assets'))
+
 
 
 
