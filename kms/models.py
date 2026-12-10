@@ -96,6 +96,9 @@ class Kms(models.Model):
                 gpx = gpxpy.parse(f)
 
                 if gpx.tracks:
+                    all_segments = []
+                    all_elevations = []
+                    all_times = []
                     for track in gpx.tracks:
                         for segment in track.segments:
                             track_list_of_points = []
@@ -107,11 +110,14 @@ class Kms(models.Model):
                                 ar_elevations.append(point.elevation)
                                 ar_times.append(point.time)
                             new_track_segment = LineString(track_list_of_points)
-                            # Alçades i timestamps alineats amb els nodes del segment
-                            self.elevations = ar_elevations
-                            self.timestamps = ar_times
+                            all_segments.append(new_track_segment)
+                            all_elevations.extend(ar_elevations)
+                            all_times.extend(ar_times)
 
-                        self.geom = MultiLineString(new_track_segment)
+                    if all_segments:
+                        self.geom = MultiLineString(all_segments)
+                        self.elevations = all_elevations
+                        self.timestamps = all_times
 
             # 3. Tornem a guardar ara que ja hem calculat i assignat la geometria (self.geom)
             super(Kms, self).save(*args, **kwargs)
