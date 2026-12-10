@@ -110,7 +110,7 @@ const handleToggleBboxMode = () => {
 
 const handleBboxUpdated = (bbox) => {
   console.log('BBox actualitzat:', bbox)
-  
+
   if (bbox) {
     // Agregar o reemplazar bbox en la lista
     bboxList.value = [bbox]
@@ -119,7 +119,7 @@ const handleBboxUpdated = (bbox) => {
     bboxList.value = []
     filters.value.bbox = null
   }
-  
+
   if (bbox) {
     loadTracks()
   } else {
@@ -140,52 +140,37 @@ const selectTrack = async (track) => {
   }
 }
 
-const downloadGPX = (track) => {
-  if (!track.geojson || !track.geojson.geometry) {
-    alert('No hi ha geometria per descarregar')
-    return
+const downloadGPX = async (track) => {
+  if (!track || !track.id) return
+
+  try {
+    const response = await fetch(`/botes/api/kms/${track.id}/gpx/`)
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}))
+      alert(errData.detail || 'No s\'ha pogut descarregar el GPX')
+      return
+    }
+
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+
+    const safeName = track.ruta ? track.ruta.replace(/\s+/g, '_') : `ruta-${track.id}`
+    a.download = `${safeName}.gpx`
+
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    console.error('Error descarregant GPX:', err)
+    alert('Error de connexió en descarregar el fitxer GPX')
   }
-
-  const coords = track.geojson.geometry.coordinates
-
-  let trkpts = ''
-  coords.forEach(coord => {
-    const lon = coord[0]
-    const lat = coord[1]
-    const ele = coord[2] || 0
-    trkpts += `    <trkpt lat="${lat}" lon="${lon}">
-      <ele>${ele}</ele>
-    </trkpt>
-\n`
-  })
-
-  const gpxContent = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="Trackio"
- xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
- xmlns="http://www.topografix.com/GPX/1/1"
- xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd">
-  <metadata>
-    <name>${track.ruta}</name>
-    <time>${new Date().toISOString()}</time>
-  </metadata>
-  <trk>
-    <name>${track.ruta}</name>
-    <trkseg>
-${trkpts}    </trkseg>
-  </trk>
-</gpx>`
-
-  const blob = new Blob([gpxContent], { type: 'application/gpx+xml' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${track.ruta.replace(/\s+/g, '_')}.gpx`
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
 }
 </script>
+
 
 <template>
   <div class="app-container">
@@ -241,7 +226,8 @@ ${trkpts}    </trkseg>
 
       <!-- Mapa -->
       <div class="main-area">
-        <MapComponent :selected-track="selectedTrack" :bbox-mode="bboxMode" @bbox-updated="handleBboxUpdated" />
+        <MapComponent :selected-track="selectedTrack" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
+          @bbox-updated="handleBboxUpdated" />
       </div>
     </div>
   </div>

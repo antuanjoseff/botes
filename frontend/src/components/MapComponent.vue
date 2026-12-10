@@ -14,6 +14,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  sidebarOpen: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 const mapContainer = ref(null)
@@ -49,13 +53,33 @@ onMounted(() => {
   }
 
   try {
+    const osmBase = 'https://tile.' + 'openstreetmap.org/'
+
     map = new window.maplibregl.Map({
       container: mapContainer.value,
-      style: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+      style: {
+        version: 8,
+        sources: {
+          'raster-tiles': {
+            type: 'raster',
+            tiles: [`${osmBase}{z}/{x}/{y}.png`],
+            tileSize: 256,
+            minzoom: 0,
+            maxzoom: 19,
+            attribution: '© OpenStreetMap contributors',
+          },
+        },
+        layers: [
+          {
+            id: 'simple-tiles',
+            type: 'raster',
+            source: 'raster-tiles',
+          },
+        ],
+      },
       center: [2.5, 42.0],
       zoom: 6,
     })
-
 
     map.on('load', () => {
       console.log('Mapa carregat correctament')
@@ -168,7 +192,7 @@ const toggleDrawMode = (mode) => {
       drawCircle(newCircle)
       hasDrawing.value = true
       drawMode.value = mode
-      
+
       // Emitir bbox de tots els cercles i polígons
       updateSearchBbox()
     } else if (mode === 'rectangle') {
@@ -209,11 +233,11 @@ const handleZoomBox = (start, end) => {
 
 const clearCircleLayer = () => {
   if (!map) return
-  
+
   circles.forEach(circle => {
     const sourceId = `circle-source-${circle.id}`
     const layerId = `circle-layer-${circle.id}`
-    
+
     if (map.getLayer(layerId)) {
       map.removeLayer(layerId)
     }
@@ -221,7 +245,7 @@ const clearCircleLayer = () => {
       map.removeSource(sourceId)
     }
   })
-  
+
   circles = []
 }
 
@@ -427,6 +451,24 @@ const addTrackToMap = (trackData) => {
   }
 }
 
+const getMapPadding = () => {
+  const basePadding = 60
+  if (!props.sidebarOpen) {
+    return { top: basePadding, bottom: basePadding, left: basePadding, right: basePadding }
+  }
+
+  // Llegeix l'amplada real del sidebar (+ 10px del margin-left)
+  const sidebarEl = document.querySelector('.sidebar')
+  const sidebarWidth = sidebarEl ? sidebarEl.offsetWidth + 10 : 410
+
+  return {
+    top: basePadding,
+    bottom: basePadding,
+    left: sidebarWidth + basePadding,
+    right: basePadding,
+  }
+}
+
 const fitMapToTrack = (geojson) => {
   try {
     const coords = geojson.geometry.coordinates.flat()
@@ -441,12 +483,13 @@ const fitMapToTrack = (geojson) => {
     )
 
     if (bbox[0][0] !== Infinity && bbox[1][0] !== -Infinity) {
-      map.fitBounds(bbox, { padding: 100 })
+      map.fitBounds(bbox, { padding: getMapPadding() })
     }
   } catch (error) {
     console.error('Error fitting bounds:', error)
   }
 }
+
 
 watch(() => props.selectedTrack, (newTrack) => {
   if (newTrack && map) {
@@ -459,6 +502,13 @@ watch(() => props.bboxMode, (isActive) => {
     clearDrawing()
   }
 })
+
+watch(() => props.sidebarOpen, () => {
+  if (props.selectedTrack?.geojson && map) {
+    fitMapToTrack(props.selectedTrack.geojson)
+  }
+})
+
 </script>
 
 <template>
@@ -488,7 +538,8 @@ watch(() => props.bboxMode, (isActive) => {
 
       <div v-if="drawMode === 'circle'" class="radius-control">
         <span class="radius-badge">{{ (circleRadius * 1000).toFixed(0) }} m</span>
-        <input v-model.number="circleRadius" type="range" min="0.05" max="0.5" step="0.05" @input="updateCircleRadius" />
+        <input v-model.number="circleRadius" type="range" min="0.05" max="0.5" step="0.05"
+          @input="updateCircleRadius" />
       </div>
 
       <div class="controls-divider"></div>
