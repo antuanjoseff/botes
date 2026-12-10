@@ -15,6 +15,7 @@ from django.views.decorators.http import require_GET
 import gpxpy.gpx
 import logging
 import re
+import xml.etree.ElementTree as ET
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ class KmsAdmin(gisadmin.GISModelAdmin):
     list_filter = (CustomBotesFilter,)
     gis_widget = CustomGeoWidget
     ordering = ('-date', 'distancia', 'ruta')
-    list_display = ("ruta", "date", "distancia", "gpx_file", "descarregar_gpx")
+    list_display = ("ruta", "date", "distancia", "descarregar_gpx", "descarregar_kml")
     
 
     class Meta:
@@ -129,7 +130,7 @@ class KmsAdmin(gisadmin.GISModelAdmin):
         }
     
     def get_readonly_fields(self, request, obj=None):
-        return ['descarregar_gpx'] if obj else []
+        return ['descarregar_gpx', 'descarregar_kml'] if obj else []
 
     def get_urls(self):
         return [
@@ -137,6 +138,11 @@ class KmsAdmin(gisadmin.GISModelAdmin):
                 '<path:object_id>/gpx/',
                 self.admin_site.admin_view(self.download_gpx),
                 name='kms_kms_download_gpx',
+            ),
+            path(
+                '<path:object_id>/kml/',
+                self.admin_site.admin_view(self.download_kml),
+                name='kms_kms_download_kml',
             ),
         ] + super().get_urls()
 
@@ -146,6 +152,13 @@ class KmsAdmin(gisadmin.GISModelAdmin):
             return 'Sense traçat'
         url = reverse('admin:kms_kms_download_gpx', args=[obj.pk], current_app=self.admin_site.name)
         return format_html('<a href="{}">Descarregar GPX</a>', url)
+
+    @admin.display(description='KML')
+    def descarregar_kml(self, obj):
+        if not obj.gpx_file and not obj.geom:
+            return 'Sense traçat'
+        url = reverse('admin:kms_kms_download_kml', args=[obj.pk], current_app=self.admin_site.name)
+        return format_html('<a href="{}">Descarregar KML</a>', url)
 
     @method_decorator(require_GET)
     def download_gpx(self, request, object_id):
@@ -182,6 +195,51 @@ class KmsAdmin(gisadmin.GISModelAdmin):
                     elevation=coords[2] if len(coords) > 2 else None,
                 ))
         response = HttpResponse(gpx.to_xml(version='1.1'), content_type='application/gpx+xml')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+
+    @method_decorator(require_GET)
+    def download_kml(self, request, object_id):
+        obj = self.get_object(request, object_id)
+        if obj is None:
+            raise Http404("No s'ha trobat la ruta.")
+        if not self.has_view_or_change_permission(request, obj):
+            raise PermissionDenied
+
+        if not obj.geom or obj.geom.empty:
+            raise Http404("Aquesta ruta no té cap geometria disponible.")
+
+        filename = f'ruta-{obj.pk}.kml'
+        
+        ET.register_namespace('', 'http://www.opengis.net/kml/2.2')
+        
+        kml = ET.Element('kml', xmlns='http://www.opengis.net/kml/2.2')
+        document = ET.SubElement(kml, 'Document')
+        name = ET.SubElement(document, 'name')
+        name.text = obj.ruta
+        
+        for idx, line in enumerate(obj.geom):
+            placemark = ET.SubElement(document, 'Placemark')
+            name_pm = ET.SubElement(placemark, 'name')
+            name_pm.text = f'{obj.ruta} - Segment {idx + 1}'
+            
+            linestring = ET.SubElement(placemark, 'LineString')
+            coordinates = ET.SubElement(linestring, 'coordinates')
+            
+            coords_list = []
+            for coords in line.coords:
+                if len(coords) > 2:
+                    coords_list.append(f'{coords[0]},{coords[1]},{coords[2]}')
+                else:
+                    coords_list.append(f'{coords[0]},{coords[1]},0')
+            
+            coordinates.text = '\n'.join(coords_list)
+        
+        tree = ET.ElementTree(kml)
+        kml_content = ET.tostring(kml, encoding='unicode')
+        kml_content = '<?xml version="1.0" encoding="UTF-8"?>\n' + kml_content
+        
+        response = HttpResponse(kml_content, content_type='application/vnd.google-earth.kml+xml')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
         return response
 
