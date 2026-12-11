@@ -53,8 +53,7 @@ onMounted(() => {
   }
 
   try {
-    // Usem CartoDB Voyager (basat en OSM) per evitar el bloqueig 403 de tile.openstreetmap.org en producció
-    const osmBase = 'https://basemaps.cartocdn.com/rastertiles/voyager/'
+    const osmBase = 'https://tile.' + 'openstreetmap.org/'
 
     map = new window.maplibregl.Map({
       container: mapContainer.value,
