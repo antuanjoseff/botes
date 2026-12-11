@@ -22,6 +22,49 @@ const error = ref(null)
 const selectedTracks = ref([])
 const bboxMode = ref(false)
 const sidebarOpen = ref(true)
+// Estat del bottom sheet en mòbil: 'collapsed' | 'half' | 'full'
+const bottomSheetState = ref('collapsed')
+
+let touchStartY = 0
+let touchEndY = 0
+
+const handleSheetTouchStart = (e) => {
+  touchStartY = e.touches[0].clientY
+  touchEndY = touchStartY
+}
+
+const handleSheetTouchMove = (e) => {
+  touchEndY = e.touches[0].clientY
+}
+
+const handleSheetTouchEnd = () => {
+  const deltaY = touchEndY - touchStartY
+  if (Math.abs(deltaY) < 10) return
+
+  if (deltaY < -40) {
+    // Lliscar cap amunt
+    if (bottomSheetState.value === 'collapsed') bottomSheetState.value = 'half'
+    else if (bottomSheetState.value === 'half') bottomSheetState.value = 'full'
+  } else if (deltaY > 40) {
+    // Lliscar cap avall
+    if (bottomSheetState.value === 'full') bottomSheetState.value = 'half'
+    else if (bottomSheetState.value === 'half') bottomSheetState.value = 'collapsed'
+  }
+}
+
+const toggleBottomSheet = () => {
+  bottomSheetState.value = bottomSheetState.value === 'collapsed' ? 'half' : 'collapsed'
+}
+
+const stepSheetUp = () => {
+  if (bottomSheetState.value === 'collapsed') bottomSheetState.value = 'half'
+  else if (bottomSheetState.value === 'half') bottomSheetState.value = 'full'
+}
+
+const stepSheetDown = () => {
+  if (bottomSheetState.value === 'full') bottomSheetState.value = 'half'
+  else if (bottomSheetState.value === 'half') bottomSheetState.value = 'collapsed'
+}
 const bboxList = ref([])
 const filters = ref({
   ruta: '',
@@ -161,6 +204,9 @@ const toggleTrack = async (track, index) => {
       ...trackDetail,
       color: getTrackColor(track, index),
     })
+    if (typeof window !== 'undefined' && window.innerWidth <= 768 && bottomSheetState.value === 'full') {
+      bottomSheetState.value = 'half'
+    }
   } catch (err) {
     console.error('Error carregant detall de la ruta:', err)
     error.value = 'Error carregant detall de la ruta'
@@ -233,7 +279,14 @@ const downloadGPX = async (track) => {
 
 
       <!-- Sidebar flotant -->
-      <aside class="sidebar" :class="{ closed: !sidebarOpen }">
+      <aside
+        class="sidebar"
+        :class="{
+          closed: !sidebarOpen,
+          'sheet-half': bottomSheetState === 'half',
+          'sheet-full': bottomSheetState === 'full',
+        }"
+      >
         <div class="sidebar-header">
           <div class="header-content">
             <h1>🗺️ Trackio</h1>
@@ -247,8 +300,36 @@ const downloadGPX = async (track) => {
 
         <!-- Llista de rutes -->
         <div class="track-list-container">
-          <div class="list-header">
-            <h3>Rutes ({{ filteredTracks.length }})</h3>
+          <div
+            class="list-header"
+            @click="toggleBottomSheet"
+            @touchstart.passive="handleSheetTouchStart"
+            @touchmove.passive="handleSheetTouchMove"
+            @touchend="handleSheetTouchEnd"
+          >
+            <div class="list-header-row">
+              <h3>Rutes ({{ filteredTracks.length }})</h3>
+              <div class="mobile-sheet-controls" @click.stop>
+                <button
+                  type="button"
+                  class="btn-sheet-step"
+                  :disabled="bottomSheetState === 'full'"
+                  @click="stepSheetUp"
+                  title="Pujar"
+                >
+                  ▲
+                </button>
+                <button
+                  type="button"
+                  class="btn-sheet-step"
+                  :disabled="bottomSheetState === 'collapsed'"
+                  @click="stepSheetDown"
+                  title="Baixar"
+                >
+                  ▼
+                </button>
+              </div>
+            </div>
           </div>
 
           <div v-if="loading" class="list-status">Carregant...</div>
@@ -455,7 +536,94 @@ const downloadGPX = async (track) => {
   gap: 0.45rem;
 }
 
-/* Targetes de rutes al sidebar */
+.mobile-sheet-controls {
+  display: none;
+}
+
+.list-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Disseny responsive per a mòbils (bottom sheet plegable) */
+@media (max-width: 768px) {
+  .btn-toggle-sidebar-fixed {
+    display: none;
+  }
+
+  .sidebar,
+  .sidebar.closed {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 82px !important;
+    margin: 0 !important;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.12);
+    transform: none !important;
+    transition: height 0.25s ease;
+    z-index: 1000;
+    overflow: hidden;
+  }
+
+  .sidebar.sheet-half {
+    height: 62vh !important;
+  }
+
+  .sidebar.sheet-full {
+    height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+
+  .sidebar-header {
+    display: none;
+  }
+
+  .sidebar:not(.sheet-half):not(.sheet-full) .filters-section {
+    display: none;
+  }
+
+  .mobile-sheet-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: #f1f5f9;
+    padding: 2px;
+    border-radius: 999px;
+  }
+
+  .btn-sheet-step {
+    width: 26px;
+    height: 22px;
+    border: none;
+    background: #ffffff;
+    color: #334155;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .btn-sheet-step:disabled {
+    opacity: 0.35;
+    cursor: default;
+    box-shadow: none;
+  }
+
+  .list-header {
+    cursor: pointer;
+    padding-top: 0.45rem;
+  }
+}
 .track-card {
   padding: 0.45rem 0.65rem;
   background: #ffffff;
@@ -537,6 +705,7 @@ const downloadGPX = async (track) => {
   font-size: 0.75rem;
   font-weight: 500;
   color: #475569;
+  white-space: nowrap;
 }
 
 .pill-dot {

@@ -59,6 +59,7 @@ onMounted(() => {
       container: mapContainer.value,
       style: {
         version: 8,
+        glyphs: `${window.location.origin}${import.meta.env.BASE_URL}glyphs/{fontstack}/{range}.pbf`,
         sources: {
           'raster-tiles': {
             type: 'raster',
@@ -158,19 +159,221 @@ onMounted(() => {
   }
 })
 
+const createCircleGeoJSON = (center, radiusKm) => {
+  const points = []
+  const steps = 64
+  const earthRadiusKm = 6371
+  const angularRadius = radiusKm / earthRadiusKm
+
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2
+    const lat = Math.asin(
+      Math.sin(center[1] * Math.PI / 180) * Math.cos(angularRadius) +
+      Math.cos(center[1] * Math.PI / 180) * Math.sin(angularRadius) * Math.cos(angle)
+    ) * 180 / Math.PI
+
+    const lon = center[0] + Math.atan2(
+      Math.sin(angle) * Math.sin(angularRadius) * Math.cos(center[1] * Math.PI / 180),
+      Math.cos(angularRadius) - Math.sin(center[1] * Math.PI / 180) * Math.sin(lat * Math.PI / 180)
+    ) * 180 / Math.PI
+
+    points.push([lon, lat])
+  }
+
+  points.push(points[0])
+
+  return {
+    type: 'Feature',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [points],
+    },
+  }
+}
+
+const updatePreviewCircle = () => {
+  if (!map || !map.isStyleLoaded() || drawMode.value !== 'circle') return
+  const center = map.getCenter()
+  const preview = {
+    id: 'preview-circle',
+    center: [center.lng, center.lat],
+    radius: circleRadius.value,
+  }
+  const geojson = createCircleGeoJSON(preview.center, preview.radius)
+  if (map.getSource('preview-circle-source')) {
+    map.getSource('preview-circle-source').setData(geojson)
+  } else {
+    map.addSource('preview-circle-source', { type: 'geojson', data: geojson })
+    map.addLayer({
+      id: 'preview-circle-fill',
+      type: 'fill',
+      source: 'preview-circle-source',
+      paint: { 'fill-color': '#2563eb', 'fill-opacity': 0.12 },
+    })
+    map.addLayer({
+      id: 'preview-circle-line',
+      type: 'line',
+      source: 'preview-circle-source',
+      paint: { 'line-color': '#2563eb', 'line-width': 2.5, 'line-dasharray': [3, 2] },
+    })
+  }
+}
+
+const removePreviewCircle = () => {
+  if (!map) return
+  if (map.getLayer('preview-circle-fill')) map.removeLayer('preview-circle-fill')
+  if (map.getLayer('preview-circle-line')) map.removeLayer('preview-circle-line')
+  if (map.getSource('preview-circle-source')) map.removeSource('preview-circle-source')
+}
+
+const TARGET_RADIUS_PX = 70
+
+const getTargetRadiusKm = () => {
+  if (!map) return 0.5
+  const center = map.getCenter()
+  const centerPx = map.project(center)
+  const edge = map.unproject([centerPx.x + TARGET_RADIUS_PX, centerPx.y])
+  const dLat = (edge.lat - center.lat) * Math.PI / 180
+  const dLon = (edge.lng - center.lng) * Math.PI / 180
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(center.lat * Math.PI / 180) * Math.cos(edge.lat * Math.PI / 180) * Math.sin(dLon / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.min(1.0, Math.sqrt(a)))
+}
+
+const removeCircle = (circleId) => {
+  const idx = circles.findIndex((c) => c.id === circleId)
+  if (idx === -1) return
+
+  const circle = circles[idx]
+  if (circle.marker) {
+    circle.marker.remove()
+  }
+
+  const layerId = `circle-layer-${circleId}`
+  const fillLayerId = `circle-fill-${circleId}`
+  const sourceId = `circle-source-${circleId}`
+  const closeTextId = `circle-close-text-${circleId}`
+  const closeBgId = `circle-close-bg-${circleId}`
+  const closeSourceId = `circle-close-source-${circleId}`
+
+  if (map) {
+    if (map.getLayer(closeTextId)) map.removeLayer(closeTextId)
+    if (map.getLayer(closeBgId)) map.removeLayer(closeBgId)
+    if (map.getSource(closeSourceId)) map.removeSource(closeSourceId)
+    if (map.getSource(`circle-close-x-source-${circleId}`)) map.removeSource(`circle-close-x-source-${circleId}`)
+    if (map.getLayer(fillLayerId)) map.removeLayer(fillLayerId)
+    if (map.getLayer(layerId)) map.removeLayer(layerId)
+    if (map.getSource(sourceId)) map.removeSource(sourceId)
+  }
+
+  circles.splice(idx, 1)
+  hasDrawing.value = circles.length > 0 || (draw && draw.getAll().features.length > 0)
+  updateSearchBbox()
+}
+
+const addCircleCloseMarker = (circle) => {
+  if (!map) return
+  // Posició a 45° (nord-est) sobre la circumferència
+  const earthRadiusKm = 6371
+  const angularRadius = circle.radius / earthRadiusKm
+  const angle = Math.PI / 4
+  const lat1 = circle.center[1] * Math.PI / 180
+  const lon1 = circle.center[0] * Math.PI / 180
+
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(angularRadius) +
+    Math.cos(lat1) * Math.sin(angularRadius) * Math.cos(angle)
+  )
+  const lon2 = lon1 + Math.atan2(
+    Math.sin(angle) * Math.sin(angularRadius) * Math.cos(lat1),
+    Math.cos(angularRadius) - Math.sin(lat1) * Math.sin(lat2)
+  )
+
+  const closeSourceId = `circle-close-source-${circle.id}`
+  const closeBgId = `circle-close-bg-${circle.id}`
+  const closeTextId = `circle-close-text-${circle.id}`
+
+  map.addSource(closeSourceId, {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [lon2 * 180 / Math.PI, lat2 * 180 / Math.PI],
+      },
+    },
+  })
+
+  map.addLayer({
+    id: closeBgId,
+    type: 'circle',
+    source: closeSourceId,
+    paint: {
+      'circle-radius': 13,
+      'circle-color': '#0f172a',
+      'circle-stroke-width': 2,
+      'circle-stroke-color': '#ffffff',
+    },
+  })
+
+  map.addLayer({
+    id: closeTextId,
+    type: 'symbol',
+    source: closeSourceId,
+    layout: {
+      'text-field': 'X',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 15,
+      'text-anchor': 'center',
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: {
+      'text-color': '#ffffff',
+    },
+  })
+
+  const onCloseClick = () => {
+    if (window.confirm('Vols eliminar aquesta zona de pas?')) {
+      removeCircle(circle.id)
+    }
+  }
+  map.on('click', closeBgId, onCloseClick)
+  map.on('click', closeTextId, onCloseClick)
+  map.on('mouseenter', closeBgId, () => { map.getCanvas().style.cursor = 'pointer' })
+  map.on('mouseleave', closeBgId, () => { map.getCanvas().style.cursor = '' })
+}
+
+const confirmCircleZone = () => {
+  if (!map || drawMode.value !== 'circle') return
+  const center = map.getCenter()
+  const newCircle = {
+    id: `circle-${Date.now()}`,
+    center: [center.lng, center.lat],
+    radius: getTargetRadiusKm(),
+  }
+  circles.push(newCircle)
+  drawCircle(newCircle)
+  addCircleCloseMarker(newCircle)
+  hasDrawing.value = true
+  drawMode.value = null
+  updateSearchBbox()
+}
+
 const toggleDrawMode = (mode) => {
   if (!draw || !map.isStyleLoaded()) return
 
   if (mode !== 'rectangle') {
-    if (mapZoom.value < 10) {
-      mapError.value = `Zoom insuficient. Aproxima a zoom 10+ per dibuixar (actual: ${mapZoom.value})`
+    if (mapZoom.value < 12) {
+      mapError.value = `Zoom insuficient. Aproxima a zoom 12+ per dibuixar (actual: ${mapZoom.value})`
       setTimeout(() => { mapError.value = null }, 3000)
       return
     }
   }
 
   if (drawMode.value === mode) {
-    // Desactivar modo
+    // Cancel·lar mode
     if (mode === 'circle') {
       drawMode.value = null
     } else {
@@ -178,23 +381,9 @@ const toggleDrawMode = (mode) => {
       drawMode.value = null
     }
   } else {
-    // Activar modo
+    // Activar mode
     if (mode === 'circle') {
-      // Afegir cercle al centre del mapa
-      const center = map.getCenter()
-      const circleId = `circle-${Date.now()}`
-      const newCircle = {
-        id: circleId,
-        center: [center.lng, center.lat],
-        radius: circleRadius.value
-      }
-      circles.push(newCircle)
-      drawCircle(newCircle)
-      hasDrawing.value = true
       drawMode.value = mode
-
-      // Emitir bbox de tots els cercles i polígons
-      updateSearchBbox()
     } else if (mode === 'rectangle') {
       draw.changeMode('draw_rectangle')
       drawMode.value = mode
@@ -205,7 +394,7 @@ const toggleDrawMode = (mode) => {
   }
 }
 
-const isDrawEnabled = computed(() => mapZoom.value >= 10)
+const isDrawEnabled = computed(() => mapZoom.value >= 12)
 
 const handleZoomBox = (start, end) => {
   if (!map) return
@@ -235,9 +424,23 @@ const clearCircleLayer = () => {
   if (!map) return
 
   circles.forEach(circle => {
+    if (circle.marker) {
+      circle.marker.remove()
+    }
+    const closeTextId = `circle-close-text-${circle.id}`
+    const closeBgId = `circle-close-bg-${circle.id}`
+    const closeSourceId = `circle-close-source-${circle.id}`
+    if (map.getLayer(closeTextId)) map.removeLayer(closeTextId)
+    if (map.getLayer(closeBgId)) map.removeLayer(closeBgId)
+    if (map.getSource(closeSourceId)) map.removeSource(closeSourceId)
+    if (map.getSource(`circle-close-x-source-${circle.id}`)) map.removeSource(`circle-close-x-source-${circle.id}`)
     const sourceId = `circle-source-${circle.id}`
     const layerId = `circle-layer-${circle.id}`
+    const fillLayerId = `circle-fill-${circle.id}`
 
+    if (map.getLayer(fillLayerId)) {
+      map.removeLayer(fillLayerId)
+    }
     if (map.getLayer(layerId)) {
       map.removeLayer(layerId)
     }
@@ -250,12 +453,8 @@ const clearCircleLayer = () => {
 }
 
 const updateCircleRadius = () => {
-  if (drawMode.value === 'circle' && circles.length > 0) {
-    circles.forEach(circle => {
-      circle.radius = circleRadius.value
-      drawCircle(circle)
-    })
-    updateSearchBbox()
+  if (drawMode.value === 'circle') {
+    updatePreviewCircle()
   }
 }
 
@@ -352,16 +551,11 @@ const drawCircle = (circle) => {
 
   points.push(points[0])
 
-  const feature = {
-    type: 'Feature',
-    geometry: {
-      type: 'LineString',
-      coordinates: points
-    }
-  }
+  const feature = createCircleGeoJSON(center, radiusKm)
 
   const sourceId = `circle-source-${id}`
   const layerId = `circle-layer-${id}`
+  const fillLayerId = `circle-fill-${id}`
 
   if (map.getSource(sourceId)) {
     map.getSource(sourceId).setData(feature)
@@ -370,6 +564,24 @@ const drawCircle = (circle) => {
       type: 'geojson',
       data: feature
     })
+
+    map.addLayer({
+      id: fillLayerId,
+      type: 'fill',
+      source: sourceId,
+      paint: {
+        'fill-color': '#f59e0b',
+        'fill-opacity': 0.12,
+      },
+    })
+
+    map.on('click', fillLayerId, () => {
+      if (window.confirm('Vols eliminar aquesta zona de pas?')) {
+        removeCircle(id)
+      }
+    })
+    map.on('mouseenter', fillLayerId, () => { map.getCanvas().style.cursor = 'pointer' })
+    map.on('mouseleave', fillLayerId, () => { map.getCanvas().style.cursor = '' })
 
     map.addLayer({
       id: layerId,
@@ -470,6 +682,17 @@ const syncTracksOnMap = (tracks) => {
 
 const getMapPadding = () => {
   const basePadding = 60
+  if (window.innerWidth <= 768) {
+    const sidebarEl = document.querySelector('.sidebar')
+    const sheetHeight = sidebarEl ? sidebarEl.offsetHeight : 82
+    return {
+      top: basePadding,
+      bottom: Math.min(sheetHeight + 20, window.innerHeight * 0.65),
+      left: 30,
+      right: 30,
+    }
+  }
+
   if (!props.sidebarOpen) {
     return { top: basePadding, bottom: basePadding, left: basePadding, right: basePadding }
   }
@@ -535,30 +758,10 @@ watch(() => props.sidebarOpen, () => {
 
     <!-- Controls flotants dins del mapa -->
     <div class="map-controls-floating">
-      <button class="btn-draw" :class="{ active: drawMode === 'polygon', disabled: !isDrawEnabled }"
-        :disabled="!isDrawEnabled" @click="toggleDrawMode('polygon')" title="Dibuixar polígon de cerca">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="12 2 22 8.5 18 21 6 21 2 8.5 12 2"></polygon>
-        </svg>
-        <span>Zona</span>
-      </button>
-
       <button class="btn-draw" :class="{ active: drawMode === 'circle', disabled: !isDrawEnabled }"
         :disabled="!isDrawEnabled" @click="toggleDrawMode('circle')" title="Cercar per radi">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9"></circle>
-          <circle cx="12" cy="12" r="2"></circle>
-        </svg>
-        <span>Radi</span>
+        <span>Zona de pas</span>
       </button>
-
-      <div v-if="drawMode === 'circle'" class="radius-control">
-        <span class="radius-badge">{{ (circleRadius * 1000).toFixed(0) }} m</span>
-        <input v-model.number="circleRadius" type="range" min="0.05" max="0.5" step="0.05"
-          @input="updateCircleRadius" />
-      </div>
 
       <div class="controls-divider"></div>
 
@@ -570,7 +773,7 @@ watch(() => props.sidebarOpen, () => {
         </svg>
       </button>
 
-      <div v-if="mapZoom < 10" class="zoom-warning">
+      <div v-if="mapZoom < 12" class="zoom-warning">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
           stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="8"></circle>
@@ -578,9 +781,20 @@ watch(() => props.sidebarOpen, () => {
           <line x1="11" y1="8" x2="11" y2="14"></line>
           <line x1="8" y1="11" x2="14" y2="11"></line>
         </svg>
-        <span>Zoom {{ mapZoom }} (mín. 10)</span>
+        <span>Zoom {{ mapZoom }} (mín. 12)</span>
       </div>
     </div>
+
+    <!-- Cercle fix al centre del mapa en mode Zona de pas -->
+    <div v-if="drawMode === 'circle' && mapZoom >= 12" class="targeting-circle"></div>
+    <button
+      v-if="drawMode === 'circle' && mapZoom >= 12"
+      class="btn-confirm-zone"
+      @click="confirmCircleZone"
+      title="Acceptar zona de pas"
+    >
+      ✓ Acceptar
+    </button>
 
     <div ref="mapContainer" class="map-container"></div>
   </div>
@@ -623,6 +837,7 @@ watch(() => props.sidebarOpen, () => {
   right: 20px;
   z-index: 100;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   background: rgba(255, 255, 255, 0.92);
@@ -641,7 +856,67 @@ watch(() => props.sidebarOpen, () => {
   margin: 0 2px;
 }
 
-.btn-draw,
+:global(.btn-circle-close) {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+:global(.btn-circle-close:hover) {
+  background: #dc2626;
+  transform: scale(1.1);
+}
+
+.targeting-circle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 140px;
+  height: 140px;
+  border: 2.5px dashed #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.btn-confirm-zone {
+  position: absolute;
+  top: calc(50% + 82px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 0.4rem 0.9rem;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-confirm-zone:hover {
+  background: #1d4ed8;
+  transform: translateX(-50%) scale(1.04);
+}
+
 .btn-delete {
   display: inline-flex;
   align-items: center;
@@ -659,14 +934,110 @@ watch(() => props.sidebarOpen, () => {
   transition: all 0.18s ease;
 }
 
+:global(.btn-circle-close) {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: rgba(15, 23, 42, 0.85);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+:global(.btn-circle-close:hover) {
+  background: #dc2626;
+  transform: scale(1.1);
+}
+
+.targeting-circle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 140px;
+  height: 140px;
+  border: 2.5px dashed #2563eb;
+  background: rgba(37, 99, 235, 0.12);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.btn-confirm-zone {
+  position: absolute;
+  top: calc(50% + 82px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 0.4rem 0.9rem;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.35);
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.btn-confirm-zone:hover {
+  background: #1d4ed8;
+  transform: translateX(-50%) scale(1.04);
+}
+
 .btn-delete {
   padding: 0 10px;
   color: #6b7280;
 }
 
+.btn-draw {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s ease;
+}
+
 .btn-draw:hover:not(:disabled) {
-  background: #f3f4f6;
-  color: #111827;
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.btn-draw.active {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
+}
+
+.btn-draw:disabled,
+.btn-draw.disabled {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #94a3b8;
+  box-shadow: none;
+  opacity: 0.75;
+  cursor: not-allowed;
 }
 
 .btn-draw.active {
@@ -692,6 +1063,7 @@ watch(() => props.sidebarOpen, () => {
 
 .radius-control {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 0 8px;

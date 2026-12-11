@@ -54,25 +54,29 @@ class KmsFilterSet(django_filters.FilterSet):
         fields = ['date_from', 'date_to', 'distance_min', 'distance_max', 'ruta', 'botes']
     
     def filter_bbox(self, queryset, name, value):
-        """Filtra rutas que intersecan con un bounding box."""
+        """Filtra rutas que intersecan con todos los bounding boxes indicados (separados por ';')."""
         if not value:
             return queryset
-        
+
         try:
-            coords = [float(x) for x in value.split(',')]
-            if len(coords) != 4:
-                return queryset
-            
-            min_lon, min_lat, max_lon, max_lat = coords
-            bbox = Polygon((
-                (min_lon, min_lat),
-                (max_lon, min_lat),
-                (max_lon, max_lat),
-                (min_lon, max_lat),
-                (min_lon, min_lat),
-            ))
-            
-            # Filtra por geometría que interseca con el bbox
-            return queryset.filter(geom__intersects=bbox)
+            for part in value.split(';'):
+                part = part.strip()
+                if not part:
+                    continue
+                coords = [float(x) for x in part.split(',')]
+                if len(coords) != 4:
+                    continue
+
+                min_lon, min_lat, max_lon, max_lat = coords
+                bbox = Polygon((
+                    (min_lon, min_lat),
+                    (max_lon, min_lat),
+                    (max_lon, max_lat),
+                    (min_lon, max_lat),
+                    (min_lon, min_lat),
+                ))
+                queryset = queryset.filter(geom__intersects=bbox)
+
+            return queryset
         except (ValueError, TypeError):
             return queryset

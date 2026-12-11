@@ -18,6 +18,21 @@ const filters = ref({
 })
 
 const dateFilterOpen = ref(false)
+const distanceFilterOpen = ref(typeof window !== 'undefined' ? window.innerWidth > 768 : true)
+
+const toggleDistanceFilter = () => {
+  distanceFilterOpen.value = !distanceFilterOpen.value
+  if (distanceFilterOpen.value) {
+    dateFilterOpen.value = false
+  }
+}
+
+const toggleDateFilter = () => {
+  dateFilterOpen.value = !dateFilterOpen.value
+  if (dateFilterOpen.value) {
+    distanceFilterOpen.value = false
+  }
+}
 // Temporitzador per aplicar debounce al cercador de noms
 let nameSearchTimer = null
 
@@ -71,82 +86,105 @@ const handleInputChange = () => {
       />
     </div>
 
-    <!-- Distancia -->
-    <div class="filter-group">
-      <label class="filter-label">DISTANCIA (KM)</label>
-      <div class="dual-slider-wrapper">
-        <div class="dual-slider">
-          <input
-            v-model.number="filters.distance_min"
-            type="range"
-            min="0"
-            max="200"
-            @input="handleInputChange"
-            class="slider slider-min"
-          />
-          <input
-            v-model.number="filters.distance_max"
-            type="range"
-            min="0"
-            max="200"
-            @input="handleInputChange"
-            class="slider slider-max"
-          />
-          <div class="slider-track">
-            <div class="slider-track-active"></div>
-          </div>
+    <!-- Fila de botons de filtre -->
+    <div class="filter-actions-row">
+      <button
+        type="button"
+        class="filter-pill-btn"
+        :class="{ active: distanceFilterOpen }"
+        :aria-expanded="distanceFilterOpen"
+        @click="toggleDistanceFilter"
+      >
+        <span>Distància</span>
+        <svg
+          class="toggle-icon"
+          :class="{ open: distanceFilterOpen }"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="filter-pill-btn"
+        :class="{ active: dateFilterOpen }"
+        :aria-expanded="dateFilterOpen"
+        @click="toggleDateFilter"
+      >
+        <span>Data</span>
+        <svg
+          class="toggle-icon"
+          :class="{ open: dateFilterOpen }"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </button>
+
+      <button type="button" class="btn-reset" @click="resetFilters">
+        Reiniciar
+      </button>
+    </div>
+
+    <!-- Slider de distància -->
+    <div v-if="distanceFilterOpen" class="dual-slider-wrapper">
+      <div class="dual-slider">
+        <input
+          v-model.number="filters.distance_min"
+          type="range"
+          min="0"
+          max="200"
+          @input="handleInputChange"
+          class="slider slider-min"
+        />
+        <input
+          v-model.number="filters.distance_max"
+          type="range"
+          min="0"
+          max="200"
+          @input="handleInputChange"
+          class="slider slider-max"
+        />
+        <div class="slider-track">
+          <div class="slider-track-active"></div>
         </div>
-        <div class="slider-values">
-          <span class="value-min">{{ filters.distance_min || 0 }} km</span>
-          <span class="value-max">{{ filters.distance_max || 200 }} km</span>
-        </div>
+      </div>
+      <div class="slider-values">
+        <span class="value-min">{{ filters.distance_min || 0 }} km</span>
+        <span class="value-max">{{ filters.distance_max || 200 }} km</span>
       </div>
     </div>
 
-    <!-- Data -->
-    <div class="filter-group">
-      <div class="date-header">
-        <button
-          type="button"
-          class="filter-toggle"
-          :aria-expanded="dateFilterOpen"
-          @click="dateFilterOpen = !dateFilterOpen"
-        >
-          <span class="filter-label">DATA</span>
-          <svg
-            class="toggle-icon"
-            :class="{ open: dateFilterOpen }"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <polyline points="6 9 12 15 18 9"></polyline>
-          </svg>
-        </button>
-        <button type="button" class="btn-reset" @click="resetFilters">
-          Reiniciar filtres
-        </button>
-      </div>
-      <div v-if="dateFilterOpen" class="date-range">
-        <input
-          v-model="filters.date_from"
-          type="date"
-          @input="handleInputChange"
-          class="date-input"
-        />
-        <span class="date-separator">-</span>
-        <input
-          v-model="filters.date_to"
-          type="date"
-          @input="handleInputChange"
-          class="date-input"
-        />
-      </div>
+    <!-- Rang de dates -->
+    <div v-if="dateFilterOpen" class="date-range">
+      <input
+        v-model="filters.date_from"
+        type="date"
+        @input="handleInputChange"
+        class="date-input"
+      />
+      <span class="date-separator">-</span>
+      <input
+        v-model="filters.date_to"
+        type="date"
+        @input="handleInputChange"
+        class="date-input"
+      />
     </div>
   </div>
 </template>
@@ -289,23 +327,54 @@ const handleInputChange = () => {
   color: #667eea;
 }
 
-/* Capçalera plegable del filtre de data i botó de reinici */
-.date-header {
+/* Fila única de botons de filtre */
+.filter-actions-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
-.filter-toggle {
-  display: flex;
+.filter-pill-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-pill-btn:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.filter-pill-btn.active {
+  border-color: #667eea;
+  color: #4f46e5;
+  background: #eef2ff;
+}
+
+.btn-reset {
+  margin-left: auto;
+  padding: 0.25rem 0.5rem;
   border: none;
   background: transparent;
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 500;
   cursor: pointer;
-  color: #666;
+  white-space: nowrap;
+}
+
+.btn-reset:hover {
+  color: #1e293b;
 }
 
 .filter-toggle:hover {
@@ -368,5 +437,31 @@ const handleInputChange = () => {
 
 .btn-reset:active {
   background: #f0f0f0;
+}
+/* Compactar filtres en mòbil per deixar més espai a la llista de rutes */
+@media (max-width: 768px) {
+  .filter-panel {
+    padding: 0.45rem 0.65rem;
+    gap: 0.4rem;
+  }
+
+  .search-box input {
+    padding: 0.38rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .filter-group {
+    gap: 0.25rem;
+  }
+
+  .filter-label {
+    font-size: 0.7rem;
+  }
+
+  .value-min,
+  .value-max {
+    padding: 2px 6px;
+    font-size: 0.72rem;
+  }
 }
 </style>

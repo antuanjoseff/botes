@@ -18,7 +18,10 @@ export const fetchTracks = async (filters = {}) => {
     if (filters.distance_max) params.append('distance_max', filters.distance_max)
     if (filters.date_from) params.append('date_from', filters.date_from)
     if (filters.date_to) params.append('date_to', filters.date_to)
-    if (filters.bbox) params.append('bbox', filters.bbox)
+    if (filters.bbox) {
+      const bboxVal = Array.isArray(filters.bbox) ? filters.bbox.join(';') : filters.bbox
+      if (bboxVal) params.append('bbox', bboxVal)
+    }
     if (filters.page) params.append('page', filters.page)
     if (filters.ordering) params.append('ordering', filters.ordering)
     if (filters.limit) params.append('limit', filters.limit)
@@ -55,7 +58,10 @@ export const fetchTracksGeoJSON = async (filters = {}) => {
     if (filters.distance_max) params.append('distance_max', filters.distance_max)
     if (filters.date_from) params.append('date_from', filters.date_from)
     if (filters.date_to) params.append('date_to', filters.date_to)
-    if (filters.bbox) params.append('bbox', filters.bbox)
+    if (filters.bbox) {
+      const bboxVal = Array.isArray(filters.bbox) ? filters.bbox.join(';') : filters.bbox
+      if (bboxVal) params.append('bbox', bboxVal)
+    }
     
     const response = await apiClient.get('/kms/geojson_all/', { params })
     return response.data
