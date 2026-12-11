@@ -14,7 +14,12 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-      }
+      },
+      '/botes/map/glyphs': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/botes\/map/, ''),
+      },
     }
   },
   resolve: {

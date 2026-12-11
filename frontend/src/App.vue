@@ -22,6 +22,7 @@ const error = ref(null)
 const selectedTracks = ref([])
 const bboxMode = ref(false)
 const sidebarOpen = ref(true)
+const mapRef = ref(null)
 // Estat del bottom sheet en mòbil: 'collapsed' | 'half' | 'full'
 const bottomSheetState = ref('collapsed')
 
@@ -295,8 +296,16 @@ const downloadGPX = async (track) => {
         </div>
 
         <!-- Filtres -->
-        <FilterPanel @filter-change="handleFilterChange" @toggle-bbox-mode="handleToggleBboxMode" :loading="loading"
-          :bbox-active="bboxMode" class="filters-section" />
+        <FilterPanel
+          @filter-change="handleFilterChange"
+          @toggle-bbox-mode="handleToggleBboxMode"
+          @toggle-circle-mode="mapRef?.toggleDrawMode('circle')"
+          :loading="loading"
+          :bbox-active="bboxMode"
+          :circle-mode-active="mapRef?.drawMode === 'circle'"
+          :draw-enabled="mapRef?.isDrawEnabled ?? false"
+          class="filters-section"
+        />
 
         <!-- Llista de rutes -->
         <div class="track-list-container">
@@ -408,7 +417,7 @@ const downloadGPX = async (track) => {
 
       <!-- Mapa -->
       <div class="main-area">
-        <MapComponent :selected-tracks="selectedTracks" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
+        <MapComponent ref="mapRef" :selected-tracks="selectedTracks" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
           @bbox-updated="handleBboxUpdated" />
       </div>
     </div>

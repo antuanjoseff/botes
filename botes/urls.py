@@ -28,6 +28,11 @@ urlpatterns = [
         serve,
         {"document_root": os.path.join(frontend_dist, "glyphs")},
     ),
+    re_path(
+        r"^glyphs/(?P<path>.*)$",
+        serve,
+        {"document_root": os.path.join(frontend_dist, "glyphs")},
+    ),
     path("api/", include("kms.api_urls")),
     path("", include("kms.urls")),
     re_path(r"^static/(?P<path>.*)$", serve, {"document_root": settings.STATIC_ROOT}),

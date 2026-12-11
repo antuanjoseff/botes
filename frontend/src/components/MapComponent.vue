@@ -241,6 +241,25 @@ const getTargetRadiusKm = () => {
   return 6371 * 2 * Math.asin(Math.min(1.0, Math.sqrt(a)))
 }
 
+const pendingDeleteCircleId = ref(null)
+
+const confirmAndRemoveCircle = (circleId) => {
+  if (pendingDeleteCircleId.value !== null) return
+  pendingDeleteCircleId.value = circleId
+}
+
+const executeDeleteCircle = () => {
+  if (pendingDeleteCircleId.value !== null) {
+    const id = pendingDeleteCircleId.value
+    pendingDeleteCircleId.value = null
+    removeCircle(id)
+  }
+}
+
+const cancelDeleteCircle = () => {
+  pendingDeleteCircleId.value = null
+}
+
 const removeCircle = (circleId) => {
   const idx = circles.findIndex((c) => c.id === circleId)
   if (idx === -1) return
@@ -274,7 +293,6 @@ const removeCircle = (circleId) => {
 
 const addCircleCloseMarker = (circle) => {
   if (!map) return
-  // Posició a 45° (nord-est) sobre la circumferència
   const earthRadiusKm = 6371
   const angularRadius = circle.radius / earthRadiusKm
   const angle = Math.PI / 4
@@ -310,9 +328,9 @@ const addCircleCloseMarker = (circle) => {
     type: 'circle',
     source: closeSourceId,
     paint: {
-      'circle-radius': 13,
-      'circle-color': '#0f172a',
-      'circle-stroke-width': 2,
+      'circle-radius': 10,
+      'circle-color': '#dc2626',
+      'circle-stroke-width': 2.5,
       'circle-stroke-color': '#ffffff',
     },
   })
@@ -324,7 +342,7 @@ const addCircleCloseMarker = (circle) => {
     layout: {
       'text-field': 'X',
       'text-font': ['Noto Sans Bold'],
-      'text-size': 15,
+      'text-size': 12,
       'text-anchor': 'center',
       'text-allow-overlap': true,
       'text-ignore-placement': true,
@@ -334,13 +352,11 @@ const addCircleCloseMarker = (circle) => {
     },
   })
 
-  const onCloseClick = () => {
-    if (window.confirm('Vols eliminar aquesta zona de pas?')) {
-      removeCircle(circle.id)
-    }
-  }
+  const onCloseClick = () => confirmAndRemoveCircle(circle.id)
   map.on('click', closeBgId, onCloseClick)
   map.on('click', closeTextId, onCloseClick)
+  map.on('touchend', closeBgId, onCloseClick)
+  map.on('touchend', closeTextId, onCloseClick)
   map.on('mouseenter', closeBgId, () => { map.getCanvas().style.cursor = 'pointer' })
   map.on('mouseleave', closeBgId, () => { map.getCanvas().style.cursor = '' })
 }
@@ -365,8 +381,8 @@ const toggleDrawMode = (mode) => {
   if (!draw || !map.isStyleLoaded()) return
 
   if (mode !== 'rectangle') {
-    if (mapZoom.value < 12) {
-      mapError.value = `Zoom insuficient. Aproxima a zoom 12+ per dibuixar (actual: ${mapZoom.value})`
+    if (mapZoom.value <= 8) {
+      mapError.value = `Zoom insuficient. Aproxima a zoom 9+ per dibuixar (actual: ${mapZoom.value})`
       setTimeout(() => { mapError.value = null }, 3000)
       return
     }
@@ -394,7 +410,7 @@ const toggleDrawMode = (mode) => {
   }
 }
 
-const isDrawEnabled = computed(() => mapZoom.value >= 12)
+const isDrawEnabled = computed(() => mapZoom.value > 8)
 
 const handleZoomBox = (start, end) => {
   if (!map) return
@@ -575,11 +591,7 @@ const drawCircle = (circle) => {
       },
     })
 
-    map.on('click', fillLayerId, () => {
-      if (window.confirm('Vols eliminar aquesta zona de pas?')) {
-        removeCircle(id)
-      }
-    })
+    map.on('click', fillLayerId, () => confirmAndRemoveCircle(id))
     map.on('mouseenter', fillLayerId, () => { map.getCanvas().style.cursor = 'pointer' })
     map.on('mouseleave', fillLayerId, () => { map.getCanvas().style.cursor = '' })
 
@@ -750,30 +762,20 @@ watch(() => props.sidebarOpen, () => {
   }
 })
 
+defineExpose({
+  toggleDrawMode,
+  drawMode,
+  isDrawEnabled,
+})
 </script>
 
 <template>
   <div class="map-wrapper">
     <div v-if="mapError" class="map-error">{{ mapError }}</div>
 
-    <!-- Controls flotants dins del mapa -->
-    <div class="map-controls-floating">
-      <button class="btn-draw" :class="{ active: drawMode === 'circle', disabled: !isDrawEnabled }"
-        :disabled="!isDrawEnabled" @click="toggleDrawMode('circle')" title="Cercar per radi">
-        <span>Zona de pas</span>
-      </button>
-
-      <div class="controls-divider"></div>
-
-      <button class="btn-delete" :disabled="!hasDrawing" @click="clearDrawing" title="Esborrar selecció">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="3 6 5 6 21 6"></polyline>
-          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-        </svg>
-      </button>
-
-      <div v-if="mapZoom < 12" class="zoom-warning">
+    <!-- Avís de zoom mínim -->
+    <div v-if="mapZoom <= 8" class="map-controls-floating">
+      <div class="zoom-warning">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
           stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="8"></circle>
@@ -781,14 +783,14 @@ watch(() => props.sidebarOpen, () => {
           <line x1="11" y1="8" x2="11" y2="14"></line>
           <line x1="8" y1="11" x2="14" y2="11"></line>
         </svg>
-        <span>Zoom {{ mapZoom }} (mín. 12)</span>
+        <span>Zoom {{ mapZoom }} (mín. 9)</span>
       </div>
     </div>
 
     <!-- Cercle fix al centre del mapa en mode Zona de pas -->
-    <div v-if="drawMode === 'circle' && mapZoom >= 12" class="targeting-circle"></div>
+    <div v-if="drawMode === 'circle' && mapZoom > 8" class="targeting-circle"></div>
     <button
-      v-if="drawMode === 'circle' && mapZoom >= 12"
+      v-if="drawMode === 'circle' && mapZoom > 8"
       class="btn-confirm-zone"
       @click="confirmCircleZone"
       title="Acceptar zona de pas"
@@ -797,6 +799,24 @@ watch(() => props.sidebarOpen, () => {
     </button>
 
     <div ref="mapContainer" class="map-container"></div>
+    <!-- Modal de confirmació per eliminar zona de pas -->
+    <div v-if="pendingDeleteCircleId !== null" class="confirm-modal-backdrop" @click.self="cancelDeleteCircle">
+      <div class="confirm-modal" role="dialog" aria-modal="true">
+        <div class="confirm-modal-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+          </svg>
+        </div>
+        <h4 class="confirm-modal-title">Eliminar zona de pas</h4>
+        <p class="confirm-modal-text">Vols eliminar aquesta zona de pas del filtre?</p>
+        <div class="confirm-modal-actions">
+          <button type="button" class="btn-modal-cancel" @click="cancelDeleteCircle">Cancel·lar</button>
+          <button type="button" class="btn-modal-delete" @click="executeDeleteCircle">Eliminar</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1101,6 +1121,91 @@ watch(() => props.sidebarOpen, () => {
   border-radius: 8px;
   white-space: nowrap;
   margin-left: 2px;
+}
+
+.confirm-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 200;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.confirm-modal {
+  width: 100%;
+  max-width: 300px;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+  text-align: center;
+  border: 1px solid #e2e8f0;
+}
+
+.confirm-modal-icon {
+  width: 42px;
+  height: 42px;
+  margin: 0 auto 0.75rem;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #dc2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.confirm-modal-title {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.confirm-modal-text {
+  margin: 0 0 1.1rem;
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.btn-modal-cancel,
+.btn-modal-delete {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-modal-cancel {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+}
+
+.btn-modal-cancel:hover {
+  background: #f8fafc;
+}
+
+.btn-modal-delete {
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn-modal-delete:hover {
+  background: #b91c1c;
 }
 
 @media (max-width: 768px) {

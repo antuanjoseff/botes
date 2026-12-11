@@ -1,11 +1,13 @@
 <script setup>
-import { ref, onUnmounted } from 'vue'
+import { ref, computed, onUnmounted } from 'vue'
 
-const emit = defineEmits(['filter-change', 'toggle-bbox-mode'])
+const emit = defineEmits(['filter-change', 'toggle-bbox-mode', 'toggle-circle-mode'])
 
 const props = defineProps({
   loading: Boolean,
   bboxActive: Boolean,
+  circleModeActive: Boolean,
+  drawEnabled: Boolean,
 })
 
 const filters = ref({
@@ -35,6 +37,16 @@ const toggleDateFilter = () => {
 }
 // Temporitzador per aplicar debounce al cercador de noms
 let nameSearchTimer = null
+
+const hasActiveFilters = computed(() => {
+  return (
+    filters.value.ruta.trim() !== '' ||
+    filters.value.distance_min > 0 ||
+    filters.value.distance_max < 200 ||
+    !!filters.value.date_from ||
+    !!filters.value.date_to
+  )
+})
 
 const applyFilters = () => {
   emit('filter-change', filters.value)
@@ -91,6 +103,17 @@ const handleInputChange = () => {
       <button
         type="button"
         class="filter-pill-btn"
+        :class="{ active: circleModeActive }"
+        :disabled="!drawEnabled"
+        @click="$emit('toggle-circle-mode')"
+        :title="drawEnabled ? 'Afegir zona de pas' : 'Aproxima el mapa a zoom 9+'"
+      >
+        <span>Zona de pas</span>
+      </button>
+
+      <button
+        type="button"
+        class="filter-pill-btn"
         :class="{ active: distanceFilterOpen }"
         :aria-expanded="distanceFilterOpen"
         @click="toggleDistanceFilter"
@@ -136,8 +159,13 @@ const handleInputChange = () => {
         </svg>
       </button>
 
-      <button type="button" class="btn-reset" @click="resetFilters">
-        Reiniciar
+      <button v-if="hasActiveFilters" type="button" class="btn-reset" @click="resetFilters" title="Reiniciar filtres">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13.013 3H2l8 9.46V19l4 2v-8.54l.9-1.055"></path>
+          <path d="m22 3-5 5"></path>
+          <path d="m17 3 5 5"></path>
+        </svg>
       </button>
     </div>
 
@@ -363,14 +391,23 @@ const handleInputChange = () => {
 
 .btn-reset {
   margin-left: auto;
-  padding: 0.25rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: none;
-  background: transparent;
-  color: #64748b;
-  font-size: 0.75rem;
-  font-weight: 500;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #dc2626;
   cursor: pointer;
-  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-reset:hover {
+  background: #fecaca;
+  color: #b91c1c;
 }
 
 .btn-reset:hover {
@@ -417,27 +454,6 @@ const handleInputChange = () => {
   font-weight: 500;
 }
 
-.btn-reset {
-  padding: 0.25rem 0.6rem;
-  border: 1px solid #ddd;
-  background: white;
-  color: #333;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.btn-reset:hover {
-  background: #f9f9f9;
-  border-color: #999;
-}
-
-.btn-reset:active {
-  background: #f0f0f0;
-}
 /* Compactar filtres en mòbil per deixar més espai a la llista de rutes */
 @media (max-width: 768px) {
   .filter-panel {
