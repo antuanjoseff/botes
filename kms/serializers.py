@@ -9,7 +9,7 @@ class KmsSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Kms
-        fields = ['id', 'ruta', 'date', 'distancia', 'botes', 'comentari', 'elevation_profile', 'elevation_gain']
+        fields = ['id', 'ruta', 'date', 'distancia', 'botes', 'comentari', 'elevation_profile', 'elevation_gain', 'duration']
 
 
 class KmsGeoJSONSerializer(serializers.ModelSerializer):

@@ -404,6 +404,10 @@ const downloadGPX = async (track) => {
                       <span class="pill-dot">•</span>
                       <span>↗ {{ track.elevation_gain }}m</span>
                     </template>
+                    <template v-if="track.duration">
+                      <span class="pill-dot">•</span>
+                      <span>⏱ {{ track.duration }}</span>
+                    </template>
                   </div>
                   <div class="track-right-meta">
                     <span class="date">{{ formatDate(track.date) }}</span>

@@ -86,6 +86,26 @@ class Kms(models.Model):
                                          verbose_name="Desnivell positiu (m)")
     elevation_profile = ArrayField(models.FloatField(), default=None, null=True, blank=True,
                                    verbose_name="Perfil d'elevació simplificat")
+    duration = models.CharField(max_length=16, default=None, null=True, blank=True,
+                                verbose_name="Durada (hh:mm:ss)")
+
+    def compute_duration(self):
+        """Calcula i assigna la durada en format hh:mm:ss a partir de self.timestamps."""
+        if not self.timestamps:
+            self.duration = None
+            return
+        first_ts = next((t for t in self.timestamps if t is not None), None)
+        last_ts = next((t for t in reversed(self.timestamps) if t is not None), None)
+        if not first_ts or not last_ts:
+            self.duration = None
+            return
+        total_seconds = int((last_ts - first_ts).total_seconds())
+        if total_seconds <= 0:
+            self.duration = None
+            return
+        hours, remainder = divmod(total_seconds, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        self.duration = f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
     def compute_elevation_stats(self):
         """Calcula i assigna elevation_gain i elevation_profile amb la lògica de TrackStatsCalculator."""
@@ -216,6 +236,7 @@ class Kms(models.Model):
                         self.elevations = all_elevations
                         self.timestamps = all_times
                         self.compute_elevation_stats()
+                        self.compute_duration()
 
                 # 3. Tornem a guardar ara que ja hem calculat i assignat la geometria (self.geom)
                 super(Kms, self).save(*args, **kwargs)
