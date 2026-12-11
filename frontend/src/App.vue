@@ -4,10 +4,22 @@ import MapComponent from './components/MapComponent.vue'
 import FilterPanel from './components/FilterPanel.vue'
 import { fetchTracks, fetchTrackDetail } from './api/kmsApi'
 
+// Paleta de colors per diferenciar rutes simultànies al mapa i al sidebar
+const TRACK_COLORS = [
+  '#2563eb', // blau
+  '#dc2626', // vermell
+  '#059669', // verd
+  '#7c3aed', // lila
+  '#d97706', // taronja
+  '#0891b2', // cian
+  '#db2777', // rosa
+  '#4f46e5', // indi
+]
+
 const filteredTracks = ref([])
 const loading = ref(false)
 const error = ref(null)
-const selectedTrack = ref(null)
+const selectedTracks = ref([])
 const bboxMode = ref(false)
 const sidebarOpen = ref(true)
 const bboxList = ref([])
@@ -97,7 +109,7 @@ const loadLatestTracks = async () => {
 const handleFilterChange = async (newFilters) => {
   console.log('Filtres canviats:', newFilters)
   filters.value = newFilters
-  selectedTrack.value = null
+  selectedTracks.value = []
   await loadTracks()
 }
 
@@ -128,16 +140,54 @@ const handleBboxUpdated = (bbox) => {
   }
 }
 
-const selectTrack = async (track) => {
+const getSelectedTrack = (trackId) => {
+  return selectedTracks.value.find((t) => t.id === trackId) || null
+}
+
+const getTrackColor = (track, index) => {
+  return TRACK_COLORS[index % TRACK_COLORS.length]
+}
+
+const toggleTrack = async (track, index) => {
+  const existingIndex = selectedTracks.value.findIndex((t) => t.id === track.id)
+  if (existingIndex !== -1) {
+    selectedTracks.value.splice(existingIndex, 1)
+    return
+  }
+
   try {
-    console.log('Seleccionada ruta:', track.id)
     const trackDetail = await fetchTrackDetail(track.id)
-    console.log('Detall carregat:', trackDetail)
-    selectedTrack.value = trackDetail
+    selectedTracks.value.push({
+      ...trackDetail,
+      color: getTrackColor(track, index),
+    })
   } catch (err) {
     console.error('Error carregant detall de la ruta:', err)
     error.value = 'Error carregant detall de la ruta'
   }
+}
+
+/**
+ * Genera els paths SVG (línia i àrea) normalitzats per al mini perfil d'elevació.
+ */
+const getElevationSvgPaths = (profile) => {
+  if (!profile || profile.length < 2) return null
+  const w = 68
+  const h = 24
+  const pad = 2
+  const min = Math.min(...profile)
+  const max = Math.max(...profile)
+  const range = max - min || 1
+
+  const pts = profile.map((val, i) => {
+    const x = (i / (profile.length - 1)) * w
+    const y = h - pad - ((val - min) / range) * (h - pad * 2)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+
+  const line = `M ${pts.join(' L ')}`
+  const area = `${line} L ${w},${h} L 0,${h} Z`
+  return { line, area }
 }
 
 const downloadGPX = async (track) => {
@@ -207,18 +257,69 @@ const downloadGPX = async (track) => {
             No hi ha rutes
           </div>
           <ul v-else class="track-list">
-            <li v-for="track in filteredTracks" :key="track.id" :class="{ active: selectedTrack?.id === track.id }">
-              <div class="track-item-content" @click="selectTrack(track)">
-                <div class="track-name">{{ track.ruta }}</div>
-                <div class="track-meta">
-                  <span class="distance">{{ track.distancia }}km</span>
-                  <span class="date">{{ formatDate(track.date) }}</span>
+            <li
+              v-for="(track, index) in filteredTracks"
+              :key="track.id"
+              class="track-card"
+              :class="{ active: !!getSelectedTrack(track.id) }"
+              :style="getSelectedTrack(track.id) ? { borderLeftColor: getSelectedTrack(track.id).color } : {}"
+              @click="toggleTrack(track, index)"
+            >
+              <div class="track-card-main">
+                <div class="track-card-top">
+                  <div class="track-name-row">
+                    <span
+                      v-if="getSelectedTrack(track.id)"
+                      class="track-color-dot"
+                      :style="{ backgroundColor: getSelectedTrack(track.id).color }"
+                    ></span>
+                    <span class="track-name">{{ track.ruta }}</span>
+                    <button
+                      class="btn-download"
+                      @click.stop="downloadGPX(track)"
+                      title="Descarregar GPX"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                      </svg>
+                    </button>
+                  </div>
+                  <svg
+                    v-if="track.elevation_profile && getElevationSvgPaths(track.elevation_profile)"
+                    class="elevation-sparkline"
+                    viewBox="0 0 68 24"
+                    preserveAspectRatio="none"
+                  >
+                    <path
+                      :d="getElevationSvgPaths(track.elevation_profile).area"
+                      :fill="getTrackColor(track, index)"
+                      fill-opacity="0.18"
+                    />
+                    <path
+                      :d="getElevationSvgPaths(track.elevation_profile).line"
+                      fill="none"
+                      :stroke="getTrackColor(track, index)"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </div>
+                <div class="track-card-bottom">
+                  <div class="track-stats-pill">
+                    <span>↔ {{ track.distancia }} km</span>
+                    <template v-if="track.elevation_gain != null">
+                      <span class="pill-dot">•</span>
+                      <span>↗ {{ track.elevation_gain }}m</span>
+                    </template>
+                  </div>
+                  <div class="track-right-meta">
+                    <span class="date">{{ formatDate(track.date) }}</span>
+                  </div>
                 </div>
               </div>
-              <button class="btn-download" @click="selectedTrack?.id === track.id && downloadGPX(selectedTrack)"
-                :disabled="selectedTrack?.id !== track.id" title="Descarregar GPX">
-                📥
-              </button>
             </li>
           </ul>
         </div>
@@ -226,7 +327,7 @@ const downloadGPX = async (track) => {
 
       <!-- Mapa -->
       <div class="main-area">
-        <MapComponent :selected-track="selectedTrack" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
+        <MapComponent :selected-tracks="selectedTracks" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
           @bbox-updated="handleBboxUpdated" />
       </div>
     </div>
@@ -348,17 +449,127 @@ const downloadGPX = async (track) => {
   flex: 1;
   overflow-y: auto;
   list-style: none;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
 }
 
-.track-list li {
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid #f0f0f0;
+/* Targetes de rutes al sidebar */
+.track-card {
+  padding: 0.45rem 0.65rem;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
   cursor: pointer;
-  transition: all 0.2s;
-  border-left: 3px solid transparent;
+  transition: all 0.18s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.track-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.07);
+}
+
+.track-card.active {
+  background: #f8fafc;
+  border-left-width: 3px;
+}
+
+.track-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.track-card-top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.5rem;
+}
+
+.track-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.track-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.track-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.elevation-sparkline {
+  width: 68px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.track-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Càpsula de distància i desnivell */
+.track-stats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #475569;
+}
+
+.pill-dot {
+  color: #94a3b8;
+}
+
+/* Botó discret de descàrrega GPX */
+.btn-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.btn-download:hover {
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.track-right-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  font-size: 0.75rem;
+  color: #64748b;
 }
 
 .track-item-content {
@@ -413,6 +624,7 @@ const downloadGPX = async (track) => {
   color: #d32f2f;
 }
 
+/* Botó discret de descàrrega GPX */
 .btn-download {
   flex-shrink: 0;
   background: none;
@@ -424,11 +636,13 @@ const downloadGPX = async (track) => {
   padding: 0.4rem;
 }
 
-.track-list li:hover .btn-download {
+.track-list li:hover /* Botó discret de descàrrega GPX */
+.btn-download {
   opacity: 1;
 }
 
-.track-list li.active .btn-download {
+.track-list li.active /* Botó discret de descàrrega GPX */
+.btn-download {
   opacity: 1;
 }
 

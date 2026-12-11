@@ -6,9 +6,9 @@ import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css'
 const emit = defineEmits(['bbox-updated'])
 
 const props = defineProps({
-  selectedTrack: {
-    type: Object,
-    default: null,
+  selectedTracks: {
+    type: Array,
+    default: () => [],
   },
   bboxMode: {
     type: Boolean,
@@ -407,47 +407,64 @@ const clearDrawing = () => {
   emit('bbox-updated', null)
 }
 
-const addTrackToMap = (trackData) => {
+const renderedTrackIds = new Set()
+
+const syncTracksOnMap = (tracks) => {
   if (!map || !map.isStyleLoaded()) {
     console.warn('Mapa no preparat')
     return
   }
 
   try {
-    if (map.getLayer('selected-track-layer')) {
-      map.removeLayer('selected-track-layer')
+    const incomingIds = new Set(tracks.map((t) => t.id))
+
+    // Eliminar rutes que ja no estan seleccionades
+    for (const id of renderedTrackIds) {
+      if (!incomingIds.has(id)) {
+        const layerId = `track-layer-${id}`
+        const sourceId = `track-source-${id}`
+        if (map.getLayer(layerId)) map.removeLayer(layerId)
+        if (map.getSource(sourceId)) map.removeSource(sourceId)
+        renderedTrackIds.delete(id)
+      }
     }
 
-    if (map.getSource('selected-track')) {
-      map.removeSource('selected-track')
+    // Afegir rutes noves
+    let lastAddedGeojson = null
+    for (const track of tracks) {
+      if (!track.geojson) continue
+      const layerId = `track-layer-${track.id}`
+      const sourceId = `track-source-${track.id}`
+
+      if (!renderedTrackIds.has(track.id)) {
+        map.addSource(sourceId, {
+          type: 'geojson',
+          data: track.geojson,
+        })
+
+        map.addLayer({
+          id: layerId,
+          type: 'line',
+          source: sourceId,
+          paint: {
+            'line-color': track.color || '#2563eb',
+            'line-width': 3.5,
+            'line-opacity': 0.95,
+          },
+        })
+
+        renderedTrackIds.add(track.id)
+        lastAddedGeojson = track.geojson
+      }
     }
 
-    if (!trackData.geojson) {
-      console.warn('Track sense geometria')
-      return
+    if (lastAddedGeojson) {
+      fitMapToTrack(lastAddedGeojson)
     }
-
-    map.addSource('selected-track', {
-      type: 'geojson',
-      data: trackData.geojson,
-    })
-
-    map.addLayer({
-      id: 'selected-track-layer',
-      type: 'line',
-      source: 'selected-track',
-      paint: {
-        'line-color': '#d32f2f',
-        'line-width': 3,
-        'line-opacity': 1,
-      },
-    })
-
-    fitMapToTrack(trackData.geojson)
     mapError.value = null
   } catch (error) {
-    console.error('Error adding track to map:', error)
-    mapError.value = 'Error mostrant la ruta: ' + error.message
+    console.error('Error syncing tracks on map:', error)
+    mapError.value = 'Error mostrant les rutes: ' + error.message
   }
 }
 
@@ -491,11 +508,11 @@ const fitMapToTrack = (geojson) => {
 }
 
 
-watch(() => props.selectedTrack, (newTrack) => {
-  if (newTrack && map) {
-    addTrackToMap(newTrack)
+watch(() => props.selectedTracks, (newTracks) => {
+  if (map) {
+    syncTracksOnMap(newTracks || [])
   }
-})
+}, { deep: true })
 
 watch(() => props.bboxMode, (isActive) => {
   if (!isActive) {
@@ -504,8 +521,9 @@ watch(() => props.bboxMode, (isActive) => {
 })
 
 watch(() => props.sidebarOpen, () => {
-  if (props.selectedTrack?.geojson && map) {
-    fitMapToTrack(props.selectedTrack.geojson)
+  const lastTrack = props.selectedTracks?.[props.selectedTracks.length - 1]
+  if (lastTrack?.geojson && map) {
+    fitMapToTrack(lastTrack.geojson)
   }
 })
 

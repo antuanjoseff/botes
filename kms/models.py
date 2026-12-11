@@ -1,4 +1,4 @@
-# from django.db import models
+ # from django.db import models
 from django.contrib.auth.models import User
 import datetime
 from django.db.models import Sum
@@ -9,7 +9,9 @@ from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.gis.geos import Point, LineString, MultiLineString
+import math
 import gpxpy
+import math
 import gpxpy.gpx
 from django.contrib.gis.geos import GEOSGeometry, WKTWriter
 
@@ -80,6 +82,97 @@ class Kms(models.Model):
                             verbose_name="Alçades (m)")
     timestamps = ArrayField(models.DateTimeField(null=True), default=None, null=True, blank=True,
                             verbose_name="Marques de temps")
+    elevation_gain = models.IntegerField(default=None, null=True, blank=True,
+                                         verbose_name="Desnivell positiu (m)")
+    elevation_profile = ArrayField(models.FloatField(), default=None, null=True, blank=True,
+                                   verbose_name="Perfil d'elevació simplificat")
+
+    def compute_elevation_stats(self):
+        """Calcula i assigna elevation_gain i elevation_profile amb la lògica de TrackStatsCalculator."""
+        raw_elevs = self.elevations or []
+        if not raw_elevs:
+            self.elevation_gain = None
+            self.elevation_profile = None
+            return
+
+        # 1. Recollir punts amb elevació vàlida i distància acumulada (en metres)
+        coords = []
+        if self.geom:
+            for line in self.geom.coords:
+                coords.extend(line)
+
+        valid_elevs = []
+        valid_dists = []
+        total_dist = 0.0
+        prev_pt = None
+
+        for idx, elev in enumerate(raw_elevs):
+            pt = coords[idx] if idx < len(coords) else None
+            if pt is not None and prev_pt is not None:
+                # Haversine en metres (pt = (lon, lat))
+                lon1, lat1 = math.radians(prev_pt[0]), math.radians(prev_pt[1])
+                lon2, lat2 = math.radians(pt[0]), math.radians(pt[1])
+                dlat = lat2 - lat1
+                dlon = lon2 - lon1
+                a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
+                total_dist += 6371000.0 * 2 * math.asin(min(1.0, math.sqrt(a)))
+            if pt is not None:
+                prev_pt = pt
+
+            if elev is not None:
+                valid_elevs.append(float(elev))
+                valid_dists.append(total_dist)
+
+        if len(valid_elevs) < 2 or max(valid_elevs) - min(valid_elevs) < 0.1:
+            self.elevation_gain = None
+            self.elevation_profile = None
+            return
+
+        # 2. Suavitzat amb finestra de ±40 m (o ±7 punts si no hi ha distàncies)
+        smoothed = []
+        n = len(valid_elevs)
+        if valid_dists[-1] > 0:
+            half_window = 40.0
+            left = 0
+            right = 0
+            window_sum = 0.0
+            for i in range(n):
+                d = valid_dists[i]
+                while right < n and valid_dists[right] <= d + half_window:
+                    window_sum += valid_elevs[right]
+                    right += 1
+                while left < n and valid_dists[left] < d - half_window:
+                    window_sum -= valid_elevs[left]
+                    left += 1
+                count = right - left
+                smoothed.append(window_sum / count if count > 0 else valid_elevs[i])
+        else:
+            half_pts = 7
+            for i in range(n):
+                lo = max(0, i - half_pts)
+                hi = min(n, i + half_pts + 1)
+                smoothed.append(sum(valid_elevs[lo:hi]) / (hi - lo))
+
+        # 3. Càlcul de pujada amb llindar de 4.0 m (histèresi)
+        threshold = 4.0
+        gain = 0.0
+        last_valid = smoothed[0]
+        for val in smoothed[1:]:
+            diff = val - last_valid
+            if abs(diff) >= threshold:
+                if diff > 0:
+                    gain += diff
+                last_valid = val
+
+        self.elevation_gain = round(gain)
+
+        # 4. Perfil simplificat per al sidebar (màxim 28 punts)
+        max_pts = 28
+        if n <= max_pts:
+            self.elevation_profile = [round(e, 1) for e in valid_elevs]
+        else:
+            step = (n - 1) / (max_pts - 1)
+            self.elevation_profile = [round(valid_elevs[round(i * step)], 1) for i in range(max_pts)]
 
     def save(self, *args, **kwargs):
         # Solo limpiamos si se va a procesar un nuevo archivo GPX
@@ -122,6 +215,7 @@ class Kms(models.Model):
                         self.geom = MultiLineString(all_segments)
                         self.elevations = all_elevations
                         self.timestamps = all_times
+                        self.compute_elevation_stats()
 
                 # 3. Tornem a guardar ara que ja hem calculat i assignat la geometria (self.geom)
                 super(Kms, self).save(*args, **kwargs)

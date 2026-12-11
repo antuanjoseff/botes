@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, onUnmounted } from 'vue'
 
 const emit = defineEmits(['filter-change', 'toggle-bbox-mode'])
 
@@ -17,11 +17,16 @@ const filters = ref({
   bbox: null,
 })
 
+const dateFilterOpen = ref(false)
+// Temporitzador per aplicar debounce al cercador de noms
+let nameSearchTimer = null
+
 const applyFilters = () => {
   emit('filter-change', filters.value)
 }
 
 const resetFilters = () => {
+  clearTimeout(nameSearchTimer)
   filters.value = {
     ruta: '',
     distance_min: 0,
@@ -32,6 +37,17 @@ const resetFilters = () => {
   }
   emit('filter-change', filters.value)
 }
+
+const handleNameSearchInput = () => {
+  clearTimeout(nameSearchTimer)
+  nameSearchTimer = setTimeout(() => {
+    applyFilters()
+  }, 400)
+}
+
+onUnmounted(() => {
+  clearTimeout(nameSearchTimer)
+})
 
 const handleInputChange = () => {
   // Assegurar que min no sigui major que max
@@ -51,7 +67,7 @@ const handleInputChange = () => {
         v-model="filters.ruta"
         type="text"
         placeholder="🔍 Buscar ruta per nom..."
-        @input="handleInputChange"
+        @input="handleNameSearchInput"
       />
     </div>
 
@@ -89,8 +105,34 @@ const handleInputChange = () => {
 
     <!-- Data -->
     <div class="filter-group">
-      <label class="filter-label">DATA</label>
-      <div class="date-range">
+      <div class="date-header">
+        <button
+          type="button"
+          class="filter-toggle"
+          :aria-expanded="dateFilterOpen"
+          @click="dateFilterOpen = !dateFilterOpen"
+        >
+          <span class="filter-label">DATA</span>
+          <svg
+            class="toggle-icon"
+            :class="{ open: dateFilterOpen }"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+        <button type="button" class="btn-reset" @click="resetFilters">
+          Reiniciar filtres
+        </button>
+      </div>
+      <div v-if="dateFilterOpen" class="date-range">
         <input
           v-model="filters.date_from"
           type="date"
@@ -106,11 +148,6 @@ const handleInputChange = () => {
         />
       </div>
     </div>
-
-    <!-- Reiniciar filtres -->
-    <button class="btn-reset" @click="resetFilters">
-      Reiniciar filtres
-    </button>
   </div>
 </template>
 
@@ -252,6 +289,37 @@ const handleInputChange = () => {
   color: #667eea;
 }
 
+/* Capçalera plegable del filtre de data i botó de reinici */
+.date-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.filter-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #666;
+}
+
+.filter-toggle:hover {
+  color: #333;
+}
+
+.toggle-icon {
+  transition: transform 0.2s ease;
+}
+
+.toggle-icon.open {
+  transform: rotate(180deg);
+}
+
 .date-range {
   display: flex;
   align-items: center;
@@ -281,16 +349,16 @@ const handleInputChange = () => {
 }
 
 .btn-reset {
-  padding: 0.6rem 1rem;
+  padding: 0.25rem 0.6rem;
   border: 1px solid #ddd;
   background: white;
   color: #333;
   border-radius: 4px;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s;
-  margin-top: 0.5rem;
+  white-space: nowrap;
 }
 
 .btn-reset:hover {

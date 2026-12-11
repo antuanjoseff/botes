@@ -6,10 +6,10 @@ import json
 
 class KmsSerializer(serializers.ModelSerializer):
     """Serializer básico para rutas KMS."""
-    
+
     class Meta:
         model = Kms
-        fields = ['id', 'ruta', 'date', 'distancia', 'botes', 'comentari']
+        fields = ['id', 'ruta', 'date', 'distancia', 'botes', 'comentari', 'elevation_profile', 'elevation_gain']
 
 
 class KmsGeoJSONSerializer(serializers.ModelSerializer):
