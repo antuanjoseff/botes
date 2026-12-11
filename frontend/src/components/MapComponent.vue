@@ -59,7 +59,7 @@ onMounted(() => {
       container: mapContainer.value,
       style: {
         version: 8,
-        glyphs: `${window.location.origin}${import.meta.env.BASE_URL}glyphs/{fontstack}/{range}.pbf`,
+        glyphs: `${window.location.origin}${window.location.pathname.endsWith('/') ? window.location.pathname : window.location.pathname + '/'}glyphs/{fontstack}/{range}.pbf`,
         sources: {
           'raster-tiles': {
             type: 'raster',
