@@ -157,13 +157,6 @@ const handleFilterChange = async (newFilters) => {
   await loadTracks()
 }
 
-const handleToggleCircleMode = () => {
-  mapRef.value?.toggleDrawMode('circle')
-  if (typeof window !== 'undefined' && window.innerWidth <= 768 && mapRef.value?.drawMode === 'circle') {
-    bottomSheetState.value = 'collapsed'
-  }
-}
-
 const handleToggleBboxMode = () => {
   bboxMode.value = !bboxMode.value
   if (!bboxMode.value) {
@@ -306,7 +299,7 @@ const downloadGPX = async (track) => {
         <FilterPanel
           @filter-change="handleFilterChange"
           @toggle-bbox-mode="handleToggleBboxMode"
-          @toggle-circle-mode="handleToggleCircleMode"
+          @toggle-circle-mode="mapRef?.toggleDrawMode('circle')"
           :loading="loading"
           :bbox-active="bboxMode"
           :circle-mode-active="mapRef?.drawMode === 'circle'"
