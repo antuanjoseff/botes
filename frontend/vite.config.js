@@ -4,14 +4,14 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [vue()],
-  base: '/botes/map/',
+  base: '/',
   build: {
     outDir: '../botes/templates/kms/dist',
     emptyOutDir: true,
   },
   server: {
     proxy: {
-      '/botes/api': {
+      '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
       }
