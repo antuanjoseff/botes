@@ -1,6 +1,6 @@
 import axios from 'axios'
 
-const API_BASE_URL = '/botes/api'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -81,3 +81,5 @@ export const fetchStats = async (filters = {}) => {
     throw error
   }
 }
+
+export const getTrackGpxUrl = (id) => `${API_BASE_URL}/kms/${id}/gpx/`

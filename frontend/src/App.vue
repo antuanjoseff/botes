@@ -2,7 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import MapComponent from './components/MapComponent.vue'
 import FilterPanel from './components/FilterPanel.vue'
-import { fetchTracks, fetchTrackDetail } from './api/kmsApi'
+import { fetchTracks, fetchTrackDetail, getTrackGpxUrl } from './api/kmsApi'
 
 // Paleta de colors per diferenciar rutes simultànies al mapa i al sidebar
 const TRACK_COLORS = [
@@ -194,7 +194,7 @@ const downloadGPX = async (track) => {
   if (!track || !track.id) return
 
   try {
-    const response = await fetch(`/botes/api/kms/${track.id}/gpx/`)
+    const response = await fetch(getTrackGpxUrl(track.id))
 
     if (!response.ok) {
       const errData = await response.json().catch(() => ({}))
