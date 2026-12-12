@@ -10,9 +10,13 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  colorBySlope: {
+    type: Boolean,
+    default: false,
+  },
 })
 
-const emit = defineEmits(['hover-point', 'hover-leave', 'close'])
+const emit = defineEmits(['hover-point', 'hover-leave', 'close', 'toggle-slope'])
 
 const svgRef = ref(null)
 const hoverIndex = ref(null)
@@ -166,9 +170,26 @@ const onLeave = () => {
         <span class="chart-name">{{ track.ruta }}</span>
       </div>
       <div class="chart-readout">
-        <span v-if="!activePoint" class="readout-hint">Passa el ratolí o el dit pel perfil</span>
+        <button
+          type="button"
+          class="btn-slope-toggle"
+          :class="{ active: colorBySlope }"
+          @click="$emit('toggle-slope')"
+          title="Pintar ruta per pendent (%)"
+        >
+          Pendent %
+        </button>
         <button type="button" class="btn-close-chart" @click="$emit('close')" title="Tancar perfil">✕</button>
       </div>
+    </div>
+
+    <!-- Mini llegenda de pendents quan està actiu -->
+    <div v-if="colorBySlope" class="slope-legend">
+      <span class="legend-item"><i style="background:#2563eb"></i>&lt;-2%</span>
+      <span class="legend-item"><i style="background:#16a34a"></i>-2..3%</span>
+      <span class="legend-item"><i style="background:#eab308"></i>3..7%</span>
+      <span class="legend-item"><i style="background:#f97316"></i>7..11%</span>
+      <span class="legend-item"><i style="background:#dc2626"></i>&gt;11%</span>
     </div>
 
     <!-- Alçada a la part superior del gràfic -->
@@ -327,6 +348,53 @@ const onLeave = () => {
 .readout-hint {
   font-size: 0.72rem;
   color: #94a3b8;
+}
+
+.btn-slope-toggle {
+  padding: 0.16rem 0.48rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.btn-slope-toggle:hover {
+  background: #f8fafc;
+}
+
+.btn-slope-toggle.active {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.slope-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 2px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.legend-item i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
 }
 
 .btn-close-chart {

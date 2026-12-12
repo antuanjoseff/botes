@@ -26,6 +26,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  colorBySlope: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 const mapContainer = ref(null)
@@ -678,6 +682,106 @@ const clearDrawing = () => {
   emit('bbox-updated', null)
 }
 
+const SLOPE_COLOR_EXPR = [
+  'step',
+  ['get', 'slope'],
+  '#2563eb', // < -2% (baixada: blau)
+  -2, '#16a34a', // -2% a 3% (pla: verd)
+  3, '#eab308',  // 3% a 7% (moderat: groc)
+  7, '#f97316',  // 7% a 11% (exigent: taronja)
+  11, '#dc2626', // >= 11% (rampa dura: vermell)
+]
+
+const buildSlopeGeoJSON = (track) => {
+  const elevs = track.elevations
+  const geom = track.geojson?.geometry
+  if (!elevs || elevs.length < 2 || !geom) return null
+
+  const coords =
+    geom.type === 'MultiLineString'
+      ? geom.coordinates.flat()
+      : geom.type === 'LineString'
+        ? geom.coordinates
+        : []
+  if (coords.length < 2) return null
+
+  const len = Math.min(elevs.length, coords.length)
+  const pts = []
+  let dist = 0
+  let prev = null
+
+  for (let i = 0; i < len; i++) {
+    const c = coords[i]
+    const e = elevs[i]
+    if (prev && c) {
+      const lon1 = (prev[0] * Math.PI) / 180
+      const lat1 = (prev[1] * Math.PI) / 180
+      const lon2 = (c[0] * Math.PI) / 180
+      const lat2 = (c[1] * Math.PI) / 180
+      const dlat = lat2 - lat1
+      const dlon = lon2 - lon1
+      const a = Math.sin(dlat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dlon / 2) ** 2
+      dist += 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(a)))
+    }
+    if (c) prev = c
+    if (e != null && c) {
+      pts.push({ coord: [c[0], c[1]], elev: Number(e), dist })
+    }
+  }
+  if (pts.length < 2) return null
+
+  // Suavitzat ràpid amb finestra de ±25 m
+  const n = pts.length
+  const smoothed = new Array(n)
+  let left = 0
+  let right = 0
+  let sum = 0
+  for (let i = 0; i < n; i++) {
+    const d = pts[i].dist
+    while (right < n && pts[right].dist <= d + 25) { sum += pts[right].elev; right++ }
+    while (left < n && pts[left].dist < d - 25) { sum -= pts[left].elev; left++ }
+    smoothed[i] = sum / (right - left)
+  }
+
+  // Agrupar en segments de ~35 m
+  const features = []
+  let segStart = 0
+  for (let i = 1; i < n; i++) {
+    const segDist = pts[i].dist - pts[segStart].dist
+    if (segDist >= 35 || i === n - 1) {
+      const slope = segDist > 1 ? ((smoothed[i] - smoothed[segStart]) / segDist) * 100 : 0
+      const segCoords = []
+      for (let j = segStart; j <= i; j++) segCoords.push(pts[j].coord)
+      features.push({
+        type: 'Feature',
+        properties: { slope: Math.max(-25, Math.min(25, slope)) },
+        geometry: { type: 'LineString', coordinates: segCoords },
+      })
+      segStart = i
+    }
+  }
+
+  return { type: 'FeatureCollection', features }
+}
+
+const applyTrackColorMode = (track) => {
+  if (!map) return
+  const sourceId = `track-source-${track.id}`
+  const layerId = `track-layer-${track.id}`
+  if (!map.getSource(sourceId) || !map.getLayer(layerId)) return
+
+  if (props.colorBySlope && track.elevations && track.elevations.length >= 2) {
+    const slopeData = buildSlopeGeoJSON(track)
+    if (slopeData) {
+      map.getSource(sourceId).setData(slopeData)
+      map.setPaintProperty(layerId, 'line-color', SLOPE_COLOR_EXPR)
+      return
+    }
+  }
+  map.getSource(sourceId).setData(track.geojson)
+  map.setPaintProperty(layerId, 'line-color', track.color || '#2563eb')
+}
+
 const renderedTrackIds = new Set()
 
 const syncTracksOnMap = (tracks) => {
@@ -725,6 +829,9 @@ const syncTracksOnMap = (tracks) => {
         })
 
         renderedTrackIds.add(track.id)
+        if (props.colorBySlope) {
+          applyTrackColorMode(track)
+        }
         lastAddedGeojson = track.geojson
       }
     }
@@ -789,6 +896,13 @@ const fitMapToTrack = (geojson) => {
   }
 }
 
+
+watch(() => props.colorBySlope, () => {
+  if (!map) return
+  for (const track of props.selectedTracks || []) {
+    applyTrackColorMode(track)
+  }
+})
 
 watch(() => props.selectedTracks, (newTracks) => {
   if (map) {

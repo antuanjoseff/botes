@@ -36,6 +36,7 @@ const sidebarOpen = ref(true)
 const mapRef = ref(null)
 const hoverPoint = ref(null)
 const chartDismissed = ref(false)
+const colorBySlope = ref(false)
 
 const activeChartTrack = computed(() => {
   if (chartDismissed.value) return null
@@ -537,6 +538,7 @@ const downloadGPX = async (track) => {
           :bbox-mode="bboxMode"
           :sidebar-open="sidebarOpen"
           :hover-point="hoverPoint"
+          :color-by-slope="colorBySlope"
           :hide-top-right-widgets="bottomSheetState === 'full'"
           @bbox-updated="handleBboxUpdated"
         />
@@ -544,8 +546,10 @@ const downloadGPX = async (track) => {
           v-if="activeChartTrack && bottomSheetState === 'collapsed'"
           :track="activeChartTrack"
           :sidebar-open="sidebarOpen"
+          :color-by-slope="colorBySlope"
           @hover-point="hoverPoint = $event"
           @hover-leave="hoverPoint = null"
+          @toggle-slope="colorBySlope = !colorBySlope"
           @close="chartDismissed = true; hoverPoint = null"
         />
       </div>
