@@ -35,7 +35,7 @@ class KmsViewSet(viewsets.ReadOnlyModelViewSet):
 
     filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_class = KmsFilterSet
-    ordering_fields = ["date", "distancia", "ruta"]
+    ordering_fields = ["date", "distancia", "ruta", "elevation_gain"]
     ordering = ["-date"]
 
     def get_serializer_class(self):

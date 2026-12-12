@@ -78,6 +78,7 @@ const filters = ref({
   date_from: null,
   date_to: null,
   bbox: null,
+  ordering: '-date',
 })
 
 const totalDistance = computed(() => {
@@ -137,7 +138,7 @@ const loadLatestTracks = async () => {
       date_from: null,
       date_to: null,
       bbox: null,
-      ordering: '-data_creacio',
+      ordering: filters.value.ordering || '-date',
       limit: 6
     })
     console.log('Resposta API (últimes rutes):', data)
@@ -178,9 +179,13 @@ const loadMoreTracks = async () => {
   }
 }
 
+const handleSortChange = async () => {
+  await loadTracks()
+}
+
 const handleFilterChange = async (newFilters) => {
   console.log('Filtres canviats:', newFilters)
-  filters.value = newFilters
+  filters.value = { ...newFilters, ordering: filters.value.ordering }
   selectedTracks.value = []
   await loadTracks()
 }
@@ -353,6 +358,20 @@ const downloadGPX = async (track) => {
           >
             <div class="list-header-row">
               <h3>Rutes ({{ totalCount || filteredTracks.length }})</h3>
+              <select
+                v-model="filters.ordering"
+                class="sort-select"
+                @change="handleSortChange"
+                @click.stop
+                title="Ordenar rutes"
+              >
+                <option value="-date">Data ↓</option>
+                <option value="date">Data ↑</option>
+                <option value="-distancia">Distància ↓</option>
+                <option value="distancia">Distància ↑</option>
+                <option value="-elevation_gain">Desnivell ↓</option>
+                <option value="elevation_gain">Desnivell ↑</option>
+              </select>
               <div class="mobile-sheet-controls" @click.stop>
                 <button
                   type="button"
@@ -433,16 +452,32 @@ const downloadGPX = async (track) => {
                   </svg>
                 </div>
                 <div class="track-card-bottom">
-                  <div class="track-stats-pill">
-                    <span>↔ {{ track.distancia }} km</span>
-                    <template v-if="track.elevation_gain != null">
-                      <span class="pill-dot">•</span>
-                      <span>↗ {{ track.elevation_gain }}m</span>
-                    </template>
-                    <template v-if="track.duration">
-                      <span class="pill-dot">•</span>
-                      <span>⏱ {{ track.duration }}</span>
-                    </template>
+                  <div class="track-pills-group">
+                    <span
+                      class="track-stat-pill"
+                      :style="{ backgroundColor: getTrackColor(track, index) + '1a' }"
+                    >
+                      ↔ {{ track.distancia }} km
+                    </span>
+                    <span
+                      v-if="track.elevation_gain != null"
+                      class="track-stat-pill"
+                      :style="{ backgroundColor: getTrackColor(track, index) + '1a' }"
+                    >
+                      ↗ {{ track.elevation_gain }} m
+                    </span>
+                    <span
+                      v-if="track.duration"
+                      class="track-stat-pill"
+                      :style="{ backgroundColor: getTrackColor(track, index) + '1a' }"
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                      </svg>
+                      {{ track.duration }}
+                    </span>
                   </div>
                   <div class="track-right-meta">
                     <span class="date">{{ formatDate(track.date) }}</span>
@@ -682,6 +717,23 @@ const downloadGPX = async (track) => {
     padding-top: 0.45rem;
   }
 }
+.sort-select {
+  margin-left: auto;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sort-select:focus {
+  outline: none;
+  border-color: #667eea;
+}
+
 .load-more-item {
   padding: 0.35rem 0 0.5rem;
 }
@@ -779,22 +831,24 @@ const downloadGPX = async (track) => {
   gap: 0.5rem;
 }
 
-/* Càpsula de distància i desnivell */
-.track-stats-pill {
-  display: inline-flex;
+.track-pills-group {
+  display: flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.15rem 0.45rem;
-  background: #f1f5f9;
-  border-radius: 6px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: #475569;
-  white-space: nowrap;
+  flex-wrap: wrap;
 }
 
-.pill-dot {
-  color: #94a3b8;
+/* Càpsula individual de distància, desnivell i temps */
+.track-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.48rem;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: #334155;
+  white-space: nowrap;
 }
 
 /* Botó discret de descàrrega GPX */

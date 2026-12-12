@@ -35,8 +35,9 @@ const toggleDateFilter = () => {
     distanceFilterOpen.value = false
   }
 }
-// Temporitzador per aplicar debounce al cercador de noms
+// Temporitzador per aplicar debounce al cercador de noms i al slider de distància
 let nameSearchTimer = null
+let distanceTimer = null
 
 const hasActiveFilters = computed(() => {
   return (
@@ -48,12 +49,33 @@ const hasActiveFilters = computed(() => {
   )
 })
 
+const minLabelPercent = computed(() => {
+  const minP = ((filters.value.distance_min || 0) / 200) * 100
+  const maxP = ((filters.value.distance_max ?? 200) / 200) * 100
+  if (maxP - minP < 18) {
+    const mid = (minP + maxP) / 2
+    return Math.max(6, Math.min(82, mid - 9))
+  }
+  return Math.max(6, Math.min(94, minP))
+})
+
+const maxLabelPercent = computed(() => {
+  const minP = ((filters.value.distance_min || 0) / 200) * 100
+  const maxP = ((filters.value.distance_max ?? 200) / 200) * 100
+  if (maxP - minP < 18) {
+    const mid = (minP + maxP) / 2
+    return Math.min(94, Math.max(18, mid + 9))
+  }
+  return Math.max(6, Math.min(94, maxP))
+})
+
 const applyFilters = () => {
   emit('filter-change', filters.value)
 }
 
 const resetFilters = () => {
   clearTimeout(nameSearchTimer)
+  clearTimeout(distanceTimer)
   filters.value = {
     ruta: '',
     distance_min: 0,
@@ -72,8 +94,20 @@ const handleNameSearchInput = () => {
   }, 400)
 }
 
+const handleDistanceInput = () => {
+  if (filters.value.distance_min > filters.value.distance_max) {
+    [filters.value.distance_min, filters.value.distance_max] =
+      [filters.value.distance_max, filters.value.distance_min]
+  }
+  clearTimeout(distanceTimer)
+  distanceTimer = setTimeout(() => {
+    applyFilters()
+  }, 350)
+}
+
 onUnmounted(() => {
   clearTimeout(nameSearchTimer)
+  clearTimeout(distanceTimer)
 })
 
 const handleInputChange = () => {
@@ -171,13 +205,21 @@ const handleInputChange = () => {
 
     <!-- Slider de distància -->
     <div v-if="distanceFilterOpen" class="dual-slider-wrapper">
+      <div class="slider-floating-values">
+        <span class="slider-thumb-label" :style="{ left: minLabelPercent + '%' }">
+          {{ filters.distance_min || 0 }} km
+        </span>
+        <span class="slider-thumb-label" :style="{ left: maxLabelPercent + '%' }">
+          {{ filters.distance_max ?? 200 }} km
+        </span>
+      </div>
       <div class="dual-slider">
         <input
           v-model.number="filters.distance_min"
           type="range"
           min="0"
           max="200"
-          @input="handleInputChange"
+          @input="handleDistanceInput"
           class="slider slider-min"
         />
         <input
@@ -185,16 +227,12 @@ const handleInputChange = () => {
           type="range"
           min="0"
           max="200"
-          @input="handleInputChange"
+          @input="handleDistanceInput"
           class="slider slider-max"
         />
         <div class="slider-track">
           <div class="slider-track-active"></div>
         </div>
-      </div>
-      <div class="slider-values">
-        <span class="value-min">{{ filters.distance_min || 0 }} km</span>
-        <span class="value-max">{{ filters.distance_max || 200 }} km</span>
       </div>
     </div>
 
@@ -257,6 +295,23 @@ const handleInputChange = () => {
   color: #333;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.slider-floating-values {
+  position: relative;
+  height: 18px;
+  margin-bottom: 2px;
+}
+
+.slider-thumb-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #4f46e5;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .dual-slider-wrapper {
