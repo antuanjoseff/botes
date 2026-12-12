@@ -266,8 +266,8 @@ const toggleTrack = async (track, index) => {
       ...trackDetail,
       color: getTrackColor(track, index),
     })
-    if (typeof window !== 'undefined' && window.innerWidth <= 768 && bottomSheetState.value === 'full') {
-      bottomSheetState.value = 'half'
+    if (typeof window !== 'undefined' && window.innerWidth <= 768 && bottomSheetState.value !== 'collapsed') {
+      bottomSheetState.value = 'collapsed'
     }
   } catch (err) {
     console.error('Error carregant detall de la ruta:', err)
@@ -346,6 +346,7 @@ const downloadGPX = async (track) => {
         :class="{
           'sheet-half': bottomSheetState === 'half',
           'sheet-full': bottomSheetState === 'full',
+          'has-chart': !!activeChartTrack && bottomSheetState === 'collapsed',
         }"
       >
         <button
@@ -699,10 +700,12 @@ const downloadGPX = async (track) => {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
-    height: 82px !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
     margin: 0 !important;
     border-radius: 16px 16px 0 0;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.12);
     transform: none !important;
     transition: height 0.25s ease;
     z-index: 1000;
@@ -711,11 +714,13 @@ const downloadGPX = async (track) => {
 
   .sidebar.sheet-half {
     height: 62vh !important;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.12) !important;
   }
 
   .sidebar.sheet-full {
     height: calc(100dvh - 54px) !important;
     border-radius: 16px 16px 0 0 !important;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.12) !important;
   }
 
   .sidebar-header {
@@ -729,12 +734,16 @@ const downloadGPX = async (track) => {
   .mobile-sheet-controls {
     position: fixed;
     right: 12px;
-    bottom: 92px;
+    bottom: 42px;
     z-index: 1001;
     display: inline-flex;
     align-items: center;
     gap: 0.45rem;
     transition: bottom 0.25s ease, top 0.25s ease;
+  }
+
+  .mobile-sheet-controls.has-chart {
+    bottom: 222px;
   }
 
   .mobile-sheet-controls.sheet-half {
@@ -1037,7 +1046,7 @@ const downloadGPX = async (track) => {
   box-shadow: 2px 0 16px rgba(0, 0, 0, 0.15);
   overflow: hidden;
   z-index: 999;
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  transition: transform 0.3s ease, box-sdhadow 0.3s ease;
   border-radius: 0 12px 12px 0;
   margin-top: 10px;
   margin-left: 10px;

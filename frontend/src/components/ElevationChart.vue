@@ -386,8 +386,8 @@ const onLeave = () => {
   .elevation-chart-card.sidebar-open {
     left: 10px;
     right: 10px;
-    bottom: 92px;
-    padding: 0.45rem 0.65rem 0.35rem;
+    bottom: 36px;
+    padding: 0.2rem 0.65rem 0.35rem;
   }
 
   .readout-hint {

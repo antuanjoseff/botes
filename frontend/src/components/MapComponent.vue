@@ -1294,15 +1294,16 @@ defineExpose({
 }
 
 :global(.map-hover-pill) {
-  padding: 2px 7px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 0.74rem;
-  font-weight: 600;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-size: 0.68rem;
+  font-weight: 700;
   color: #0f172a;
   white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  text-shadow: 0 0 4px #ffffff, 0 0 4px #ffffff, 0 0 6px #ffffff;
+  -webkit-text-stroke: 3px #ffffff;
+  paint-order: stroke fill;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
@@ -1315,7 +1316,8 @@ defineExpose({
   backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
-  justify-content: center;  padding: 1rem;
+  justify-content: center;
+  padding: 1rem;
 }
 
 .confirm-modal {
