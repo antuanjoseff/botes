@@ -299,8 +299,8 @@ const handleInputChange = () => {
 
 .slider-floating-values {
   position: relative;
-  height: 18px;
-  margin-bottom: 2px;
+  height: 14px;
+  margin-bottom: -8px;
 }
 
 .slider-thumb-label {
