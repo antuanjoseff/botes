@@ -575,6 +575,7 @@ const downloadGPX = async (track) => {
 .app-container {
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #f5f5f5;
   margin: 0;
@@ -734,7 +735,7 @@ const downloadGPX = async (track) => {
   .mobile-sheet-controls {
     position: fixed;
     right: 12px;
-    bottom: 42px;
+    bottom: calc(42px + env(safe-area-inset-bottom, 0px));
     z-index: 1001;
     display: inline-flex;
     align-items: center;
@@ -743,7 +744,7 @@ const downloadGPX = async (track) => {
   }
 
   .mobile-sheet-controls.has-chart {
-    bottom: 222px;
+    bottom: calc(222px + env(safe-area-inset-bottom, 0px));
   }
 
   .mobile-sheet-controls.sheet-half {
