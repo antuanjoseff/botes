@@ -18,6 +18,10 @@ const props = defineProps({
     type: Boolean,
     default: true,
   },
+  hoverPoint: {
+    type: Array,
+    default: null,
+  },
 })
 
 const mapContainer = ref(null)
@@ -26,6 +30,39 @@ const drawMode = ref(null)
 const hasDrawing = ref(false)
 const circleRadius = ref(0.5)
 const mapZoom = ref(6)
+const mapBearing = ref(0)
+const scaleWidthPx = ref(60)
+const scaleLabel = ref('10 km')
+
+const SCALE_VALUES_M = [
+  10, 50, 100, 200, 300, 500, 800, 1000, 2000, 5000, 10000, 50000, 100000, 1000000, 2000000, 50000000,
+]
+
+const updateScaleAndBearing = () => {
+  if (!map) return
+  mapBearing.value = map.getBearing()
+  const zoom = map.getZoom()
+  const lat = map.getCenter().lat
+  const metersPerPx = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, zoom))
+  const maxWidthPx = 110
+
+  let chosen = SCALE_VALUES_M[0]
+  for (const val of SCALE_VALUES_M) {
+    if (val / metersPerPx <= maxWidthPx) {
+      chosen = val
+    } else {
+      break
+    }
+  }
+
+  scaleWidthPx.value = Math.max(24, Math.round(chosen / metersPerPx))
+  scaleLabel.value = chosen >= 1000 ? `${chosen / 1000} km` : `${chosen} m`
+}
+
+const resetNorth = () => {
+  if (!map) return
+  map.easeTo({ bearing: 0, pitch: 0 })
+}
 let map = null
 let draw = null
 let circles = [] // Llista de cercles
@@ -109,6 +146,12 @@ onMounted(() => {
 
       map.on('zoom', () => {
         mapZoom.value = Math.round(map.getZoom())
+        updateScaleAndBearing()
+        map.on('rotate', () => {
+          mapBearing.value = map.getBearing()
+        })
+        map.on('move', updateScaleAndBearing)
+        map.on('zoom', updateScaleAndBearing)
       })
 
       // Zoom box amb Shift + arrossegar
@@ -762,6 +805,40 @@ watch(() => props.sidebarOpen, () => {
   }
 })
 
+watch(() => props.hoverPoint, (pt) => {
+  if (!map) return
+  const sourceId = 'hover-point-source'
+  const layerId = 'hover-point-layer'
+
+  if (!pt || pt.length < 2) {
+    if (map.getLayer(layerId)) map.removeLayer(layerId)
+    if (map.getSource(sourceId)) map.removeSource(sourceId)
+    return
+  }
+
+  const geojson = {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: pt },
+  }
+
+  if (map.getSource(sourceId)) {
+    map.getSource(sourceId).setData(geojson)
+  } else {
+    map.addSource(sourceId, { type: 'geojson', data: geojson })
+    map.addLayer({
+      id: layerId,
+      type: 'circle',
+      source: sourceId,
+      paint: {
+        'circle-radius': 7,
+        'circle-color': '#2563eb',
+        'circle-stroke-width': 2.5,
+        'circle-stroke-color': '#ffffff',
+      },
+    })
+  }
+})
+
 defineExpose({
   toggleDrawMode,
   drawMode,
@@ -773,19 +850,37 @@ defineExpose({
   <div class="map-wrapper">
     <div v-if="mapError" class="map-error">{{ mapError }}</div>
 
-    <!-- Avís de zoom mínim -->
-    <div v-if="mapZoom <= 8" class="map-controls-floating">
-      <div class="zoom-warning">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-          stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          <line x1="11" y1="8" x2="11" y2="14"></line>
-          <line x1="8" y1="11" x2="14" y2="11"></line>
-        </svg>
-        <span>Zoom {{ mapZoom }} (mín. 9)</span>
+    <!-- Controls superior dreta: brúixola + escala gràfica unificats -->
+    <div class="map-top-right-widgets">
+      <button
+        type="button"
+        class="compass-btn"
+        @click="resetNorth"
+        title="Restablir nord"
+      >
+        <div class="compass-rotator" :style="{ transform: `rotate(${-mapBearing}deg)` }">
+          <span class="compass-n">N</span>
+          <svg width="14" height="18" viewBox="0 0 16 20">
+            <polygon points="8,1 12.5,10 8,8.5 3.5,10" fill="#ef4444" />
+            <polygon points="8,19 12.5,10 8,11.5 3.5,10" fill="#94a3b8" />
+            <circle cx="8" cy="10" r="1.5" fill="#ffffff" />
+          </svg>
+        </div>
+      </button>
+
+      <div class="widget-divider"></div>
+
+      <div class="scale-widget" title="Escala del mapa">
+        <span class="scale-label">{{ scaleLabel }}</span>
+        <div class="scale-ibeam" :style="{ width: scaleWidthPx + 'px' }">
+          <span class="scale-tick"></span>
+          <span class="scale-line"></span>
+          <span class="scale-tick"></span>
+        </div>
       </div>
     </div>
+
+
 
     <!-- Cercle fix al centre del mapa en mode Zona de pas -->
     <div v-if="drawMode === 'circle' && mapZoom > 8" class="targeting-circle"></div>
@@ -1131,8 +1226,7 @@ defineExpose({
   backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 1rem;
+  justify-content: center;  padding: 1rem;
 }
 
 .confirm-modal {
@@ -1206,6 +1300,86 @@ defineExpose({
 
 .btn-modal-delete:hover {
   background: #b91c1c;
+}
+
+.map-top-right-widgets {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  padding: 5px 14px 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+}
+
+.compass-btn {
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.compass-rotator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  transition: transform 0.1s linear;
+}
+
+.compass-n {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #ef4444;
+  margin-bottom: -1px;
+}
+
+.widget-divider {
+  width: 1px;
+  height: 24px;
+  background: #cbd5e1;
+}
+
+.scale-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.scale-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1;
+}
+
+.scale-ibeam {
+  display: flex;
+  align-items: center;
+  transition: width 0.1s ease;
+}
+
+.scale-tick {
+  width: 2px;
+  height: 6px;
+  background: #334155;
+  flex-shrink: 0;
+}
+
+.scale-line {
+  flex: 1;
+  height: 2px;
+  background: #334155;
 }
 
 @media (max-width: 768px) {

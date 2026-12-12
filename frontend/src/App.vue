@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue'
 import MapComponent from './components/MapComponent.vue'
 import FilterPanel from './components/FilterPanel.vue'
+import ElevationChart from './components/ElevationChart.vue'
 import { fetchTracks, fetchTrackDetail, getTrackGpxUrl } from './api/kmsApi'
 
 // Paleta de colors per diferenciar rutes simultànies al mapa i al sidebar
@@ -14,6 +15,12 @@ const TRACK_COLORS = [
   '#0891b2', // cian
   '#db2777', // rosa
   '#4f46e5', // indi
+  '#0d9488', // turquesa
+  '#ea580c', // taronja fosc
+  '#65a30d', // llima
+  '#9333ea', // porpra
+  '#e11d48', // carmesí
+  '#0284c7', // blau cel
 ]
 
 const filteredTracks = ref([])
@@ -27,6 +34,19 @@ const selectedTracks = ref([])
 const bboxMode = ref(false)
 const sidebarOpen = ref(true)
 const mapRef = ref(null)
+const hoverPoint = ref(null)
+const chartDismissed = ref(false)
+
+const activeChartTrack = computed(() => {
+  if (chartDismissed.value) return null
+  for (let i = selectedTracks.value.length - 1; i >= 0; i--) {
+    const t = selectedTracks.value[i]
+    if (t.elevations && t.elevations.filter((e) => e !== null).length >= 2) {
+      return t
+    }
+  }
+  return null
+})
 // Estat del bottom sheet en mòbil: 'collapsed' | 'half' | 'full'
 const bottomSheetState = ref('collapsed')
 
@@ -241,6 +261,7 @@ const toggleTrack = async (track, index) => {
 
   try {
     const trackDetail = await fetchTrackDetail(track.id)
+    chartDismissed.value = false
     selectedTracks.value.push({
       ...trackDetail,
       color: getTrackColor(track, index),
@@ -330,7 +351,7 @@ const downloadGPX = async (track) => {
       >
         <div class="sidebar-header">
           <div class="header-content">
-            <h1>🗺️ Trackio</h1>
+            <h1>🗺️ iTracks</h1>
             <p class="subtitle">Explorador de Rutes</p>
           </div>
         </div>
@@ -501,8 +522,22 @@ const downloadGPX = async (track) => {
 
       <!-- Mapa -->
       <div class="main-area">
-        <MapComponent ref="mapRef" :selected-tracks="selectedTracks" :bbox-mode="bboxMode" :sidebar-open="sidebarOpen"
-          @bbox-updated="handleBboxUpdated" />
+        <MapComponent
+          ref="mapRef"
+          :selected-tracks="selectedTracks"
+          :bbox-mode="bboxMode"
+          :sidebar-open="sidebarOpen"
+          :hover-point="hoverPoint"
+          @bbox-updated="handleBboxUpdated"
+        />
+        <ElevationChart
+          v-if="activeChartTrack && bottomSheetState === 'collapsed'"
+          :track="activeChartTrack"
+          :sidebar-open="sidebarOpen"
+          @hover-point="hoverPoint = $event"
+          @hover-leave="hoverPoint = null"
+          @close="chartDismissed = true; hoverPoint = null"
+        />
       </div>
     </div>
   </div>
@@ -578,7 +613,7 @@ const downloadGPX = async (track) => {
 .sidebar-header {
   padding: 1rem 0.75rem;
   border-bottom: 1px solid #f0f0f0;
-  background: white;
+  background: transparent;
 }
 
 .sidebar-header h1 {
@@ -976,7 +1011,8 @@ const downloadGPX = async (track) => {
   top: 0;
   width: min(33.33vw, 400px);
   height: 100vh;
-  background: white;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   box-shadow: 2px 0 16px rgba(0, 0, 0, 0.15);
