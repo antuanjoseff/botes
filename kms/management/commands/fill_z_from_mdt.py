@@ -100,6 +100,11 @@ class Command(BaseCommand):
 
             valid_count = sum(1 for e in elevs if e is not None)
             if valid_count < 2:
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"[FORA MDT] Kms id={obj.id} ({obj.ruta}) | {valid_count}/{len(coords)} punts dins MDT"
+                    )
+                )
                 continue
 
             self.stdout.write(

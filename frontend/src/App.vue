@@ -17,6 +17,10 @@ const TRACK_COLORS = [
 ]
 
 const filteredTracks = ref([])
+const totalCount = ref(0)
+const currentPage = ref(1)
+const hasMore = ref(false)
+const loadingMore = ref(false)
 const loading = ref(false)
 const error = ref(null)
 const selectedTracks = ref([])
@@ -105,6 +109,9 @@ const loadTracks = async () => {
 
     if (data && data.results) {
       filteredTracks.value = data.results
+      totalCount.value = data.count ?? data.results.length
+      currentPage.value = 1
+      hasMore.value = Boolean(data.next)
       console.log('Rutes carregades:', data.results.length)
     } else {
       console.error('Resposta API inesperada:', data)
@@ -137,6 +144,9 @@ const loadLatestTracks = async () => {
 
     if (data && data.results) {
       filteredTracks.value = data.results
+      totalCount.value = data.count ?? data.results.length
+      currentPage.value = 1
+      hasMore.value = Boolean(data.next)
       console.log('Últimes rutes carregades:', data.results.length)
     } else {
       console.error('Resposta API inesperada:', data)
@@ -147,6 +157,24 @@ const loadLatestTracks = async () => {
     error.value = 'Error carregant les rutes: ' + err.message
   } finally {
     loading.value = false
+  }
+}
+
+const loadMoreTracks = async () => {
+  if (!hasMore.value || loadingMore.value) return
+  loadingMore.value = true
+  try {
+    const nextPage = currentPage.value + 1
+    const data = await fetchTracks({ ...filters.value, page: nextPage })
+    if (data && data.results) {
+      filteredTracks.value.push(...data.results)
+      currentPage.value = nextPage
+      hasMore.value = Boolean(data.next)
+    }
+  } catch (err) {
+    console.error('Error carregant més rutes:', err)
+  } finally {
+    loadingMore.value = false
   }
 }
 
@@ -324,7 +352,7 @@ const downloadGPX = async (track) => {
             @touchend="handleSheetTouchEnd"
           >
             <div class="list-header-row">
-              <h3>Rutes ({{ filteredTracks.length }})</h3>
+              <h3>Rutes ({{ totalCount || filteredTracks.length }})</h3>
               <div class="mobile-sheet-controls" @click.stop>
                 <button
                   type="button"
@@ -421,6 +449,16 @@ const downloadGPX = async (track) => {
                   </div>
                 </div>
               </div>
+            </li>
+            <li v-if="hasMore" class="load-more-item">
+              <button
+                type="button"
+                class="btn-load-more"
+                :disabled="loadingMore"
+                @click="loadMoreTracks"
+              >
+                {{ loadingMore ? 'Carregant...' : `Carregar més rutes (${filteredTracks.length} / ${totalCount})` }}
+              </button>
             </li>
           </ul>
         </div>
@@ -644,6 +682,33 @@ const downloadGPX = async (track) => {
     padding-top: 0.45rem;
   }
 }
+.load-more-item {
+  padding: 0.35rem 0 0.5rem;
+}
+
+.btn-load-more {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-load-more:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.btn-load-more:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .track-card {
   padding: 0.45rem 0.65rem;
   background: #ffffff;
