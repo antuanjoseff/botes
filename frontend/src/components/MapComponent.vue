@@ -19,8 +19,12 @@ const props = defineProps({
     default: true,
   },
   hoverPoint: {
-    type: Array,
+    type: Object,
     default: null,
+  },
+  hideTopRightWidgets: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -805,12 +809,59 @@ watch(() => props.sidebarOpen, () => {
   }
 })
 
+const ensureHoverArrowImage = () => {
+  if (!map || map.hasImage('hover-arrow-icon')) return
+  const size = 32
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+
+  // Fletxa vertical de nord a sud (↓) amb contorn blanc i interior blau
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+
+  // Contorn blanc
+  ctx.beginPath()
+  ctx.moveTo(16, 4)
+  ctx.lineTo(16, 26)
+  ctx.moveTo(8, 18)
+  ctx.lineTo(16, 28)
+  ctx.lineTo(24, 18)
+  ctx.lineWidth = 8.5
+  ctx.strokeStyle = '#ffffff'
+  ctx.stroke()
+
+  // Interior blau
+  ctx.beginPath()
+  ctx.moveTo(16, 4)
+  ctx.lineTo(16, 26)
+  ctx.moveTo(8, 18)
+  ctx.lineTo(16, 28)
+  ctx.lineTo(24, 18)
+  ctx.lineWidth = 4.5
+  ctx.strokeStyle = '#2563eb'
+  ctx.stroke()
+
+  const imageData = ctx.getImageData(0, 0, size, size)
+  map.addImage('hover-arrow-icon', {
+    width: size,
+    height: size,
+    data: new Uint8Array(imageData.data.buffer),
+  })
+}
+
+let hoverElevMarker = null
+let hoverDistMarker = null
+
 watch(() => props.hoverPoint, (pt) => {
   if (!map) return
   const sourceId = 'hover-point-source'
   const layerId = 'hover-point-layer'
 
-  if (!pt || pt.length < 2) {
+  if (!pt || !pt.coords || pt.coords.length < 2) {
+    if (hoverElevMarker) { hoverElevMarker.remove(); hoverElevMarker = null }
+    if (hoverDistMarker) { hoverDistMarker.remove(); hoverDistMarker = null }
     if (map.getLayer(layerId)) map.removeLayer(layerId)
     if (map.getSource(sourceId)) map.removeSource(sourceId)
     return
@@ -818,7 +869,7 @@ watch(() => props.hoverPoint, (pt) => {
 
   const geojson = {
     type: 'Feature',
-    geometry: { type: 'Point', coordinates: pt },
+    geometry: { type: 'Point', coordinates: pt.coords },
   }
 
   if (map.getSource(sourceId)) {
@@ -830,12 +881,36 @@ watch(() => props.hoverPoint, (pt) => {
       type: 'circle',
       source: sourceId,
       paint: {
-        'circle-radius': 7,
-        'circle-color': '#2563eb',
+        'circle-radius': 8,
+        'circle-color': '#ec4899',
         'circle-stroke-width': 2.5,
         'circle-stroke-color': '#ffffff',
       },
     })
+  }
+
+  if (!hoverElevMarker && window.maplibregl) {
+    const el = document.createElement('div')
+    el.className = 'map-hover-pill'
+    hoverElevMarker = new window.maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -14] })
+      .setLngLat(pt.coords)
+      .addTo(map)
+  }
+  if (hoverElevMarker) {
+    hoverElevMarker.getElement().textContent = pt.elevLabel || ''
+    hoverElevMarker.setLngLat(pt.coords)
+  }
+
+  if (!hoverDistMarker && window.maplibregl) {
+    const el = document.createElement('div')
+    el.className = 'map-hover-pill'
+    hoverDistMarker = new window.maplibregl.Marker({ element: el, anchor: 'top', offset: [0, 14] })
+      .setLngLat(pt.coords)
+      .addTo(map)
+  }
+  if (hoverDistMarker) {
+    hoverDistMarker.getElement().textContent = pt.distLabel || ''
+    hoverDistMarker.setLngLat(pt.coords)
   }
 })
 
@@ -851,7 +926,7 @@ defineExpose({
     <div v-if="mapError" class="map-error">{{ mapError }}</div>
 
     <!-- Controls superior dreta: brúixola + escala gràfica unificats -->
-    <div class="map-top-right-widgets">
+    <div v-if="!hideTopRightWidgets" class="map-top-right-widgets">
       <button
         type="button"
         class="compass-btn"
@@ -1216,6 +1291,20 @@ defineExpose({
   border-radius: 8px;
   white-space: nowrap;
   margin-left: 2px;
+}
+
+:global(.map-hover-pill) {
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #0f172a;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .confirm-modal-backdrop {

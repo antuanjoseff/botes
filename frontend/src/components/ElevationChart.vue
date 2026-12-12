@@ -126,7 +126,24 @@ const updateHoverFromClientX = (clientX) => {
 
   hoverIndex.value = bestIdx
   const pt = series.value[bestIdx]
-  emit('hover-point', [pt.lon, pt.lat])
+  const nextPt = series.value[Math.min(bestIdx + 1, series.value.length - 1)]
+  const prevPt = series.value[Math.max(bestIdx - 1, 0)]
+  const p1 = bestIdx < series.value.length - 1 ? pt : prevPt
+  const p2 = bestIdx < series.value.length - 1 ? nextPt : pt
+
+  const lat1 = (p1.lat * Math.PI) / 180
+  const lat2 = (p2.lat * Math.PI) / 180
+  const dLon = ((p2.lon - p1.lon) * Math.PI) / 180
+  const y = Math.sin(dLon) * Math.cos(lat2)
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon)
+  const bearing = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+
+  emit('hover-point', {
+    coords: [pt.lon, pt.lat],
+    bearing,
+    elevLabel: `${Math.round(pt.elev)} m`,
+    distLabel: formatDistance(pt.dist),
+  })
 }
 
 const onMouseMove = (e) => updateHoverFromClientX(e.clientX)

@@ -340,6 +340,34 @@ const downloadGPX = async (track) => {
       </button>
 
 
+      <!-- Controls flotants del bottom sheet en mòbil -->
+      <div
+        class="mobile-sheet-controls"
+        :class="{
+          'sheet-half': bottomSheetState === 'half',
+          'sheet-full': bottomSheetState === 'full',
+        }"
+      >
+        <button
+          type="button"
+          class="btn-sheet-step"
+          :disabled="bottomSheetState === 'full'"
+          @click="stepSheetUp"
+          title="Pujar"
+        >
+          ▲
+        </button>
+        <button
+          type="button"
+          class="btn-sheet-step"
+          :disabled="bottomSheetState === 'collapsed'"
+          @click="stepSheetDown"
+          title="Baixar"
+        >
+          ▼
+        </button>
+      </div>
+
       <!-- Sidebar flotant -->
       <aside
         class="sidebar"
@@ -393,26 +421,6 @@ const downloadGPX = async (track) => {
                 <option value="-elevation_gain">Desnivell ↓</option>
                 <option value="elevation_gain">Desnivell ↑</option>
               </select>
-              <div class="mobile-sheet-controls" @click.stop>
-                <button
-                  type="button"
-                  class="btn-sheet-step"
-                  :disabled="bottomSheetState === 'full'"
-                  @click="stepSheetUp"
-                  title="Pujar"
-                >
-                  ▲
-                </button>
-                <button
-                  type="button"
-                  class="btn-sheet-step"
-                  :disabled="bottomSheetState === 'collapsed'"
-                  @click="stepSheetDown"
-                  title="Baixar"
-                >
-                  ▼
-                </button>
-              </div>
             </div>
           </div>
 
@@ -528,6 +536,7 @@ const downloadGPX = async (track) => {
           :bbox-mode="bboxMode"
           :sidebar-open="sidebarOpen"
           :hover-point="hoverPoint"
+          :hide-top-right-widgets="bottomSheetState === 'full'"
           @bbox-updated="handleBboxUpdated"
         />
         <ElevationChart
@@ -705,8 +714,8 @@ const downloadGPX = async (track) => {
   }
 
   .sidebar.sheet-full {
-    height: 100dvh !important;
-    border-radius: 0 !important;
+    height: calc(100dvh - 54px) !important;
+    border-radius: 16px 16px 0 0 !important;
   }
 
   .sidebar-header {
@@ -718,33 +727,43 @@ const downloadGPX = async (track) => {
   }
 
   .mobile-sheet-controls {
+    position: fixed;
+    right: 12px;
+    bottom: 92px;
+    z-index: 1001;
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    background: #f1f5f9;
-    padding: 2px;
-    border-radius: 999px;
+    gap: 0.45rem;
+    transition: bottom 0.25s ease, top 0.25s ease;
+  }
+
+  .mobile-sheet-controls.sheet-half {
+    bottom: calc(62vh + 10px);
+  }
+
+  .mobile-sheet-controls.sheet-full {
+    bottom: auto;
+    top: 12px;
   }
 
   .btn-sheet-step {
-    width: 26px;
-    height: 22px;
-    border: none;
-    background: #ffffff;
-    color: #334155;
-    border-radius: 999px;
-    font-size: 0.65rem;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #e2e8f0;
+    background: rgba(255, 255, 255, 0.95);
+    color: #1e293b;
+    border-radius: 50%;
+    font-size: 0.75rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
   }
 
   .btn-sheet-step:disabled {
-    opacity: 0.35;
+    opacity: 0.4;
     cursor: default;
-    box-shadow: none;
   }
 
   .list-header {
