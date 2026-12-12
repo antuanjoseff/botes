@@ -21,7 +21,15 @@ const emit = defineEmits(['hover-point', 'hover-leave', 'close', 'toggle-slope']
 const svgRef = ref(null)
 const hoverIndex = ref(null)
 
-// Construeix la sèrie de punts (lon, lat, elev, distMeters)
+const getSlopeColor = (slope) => {
+  if (slope < -2) return '#2563eb'
+  if (slope < 3) return '#16a34a'
+  if (slope < 7) return '#eab308'
+  if (slope < 11) return '#f97316'
+  return '#dc2626'
+}
+
+// Construeix la sèrie de punts (lon, lat, elev, distMeters, slope, slopeColor)
 const series = computed(() => {
   const elevs = props.track?.elevations
   const coords = props.track?.geojson?.geometry?.coordinates?.flat() || []
@@ -50,6 +58,29 @@ const series = computed(() => {
       pts.push({ lon: c[0], lat: c[1], elev: Number(e), dist: totalDist })
     }
   }
+  if (pts.length < 2) return []
+
+  // Suavitzat ±25 m per calcular el pendent (%)
+  const n = pts.length
+  const smoothed = new Array(n)
+  let left = 0
+  let right = 0
+  let sum = 0
+  for (let i = 0; i < n; i++) {
+    const d = pts[i].dist
+    while (right < n && pts[right].dist <= d + 25) { sum += pts[right].elev; right++ }
+    while (left < n && pts[left].dist < d - 25) { sum -= pts[left].elev; left++ }
+    smoothed[i] = sum / (right - left)
+  }
+
+  for (let i = 0; i < n; i++) {
+    const prevIdx = Math.max(0, i - 1)
+    const nextIdx = Math.min(n - 1, i + 1)
+    const dd = pts[nextIdx].dist - pts[prevIdx].dist
+    const slope = dd > 1 ? ((smoothed[nextIdx] - smoothed[prevIdx]) / dd) * 100 : 0
+    pts[i].slope = Math.max(-25, Math.min(25, slope))
+    pts[i].slopeColor = getSlopeColor(pts[i].slope)
+  }
 
   // Submostrejar a màxim 180 punts per rendiment suau
   if (pts.length <= 180) return pts
@@ -59,6 +90,15 @@ const series = computed(() => {
     sampled.push(pts[Math.round(i * step)])
   }
   return sampled
+})
+
+const slopeGradientStops = computed(() => {
+  const pts = series.value
+  const distMax = totalDist.value || 1
+  return pts.map((p) => ({
+    offset: `${((p.dist / distMax) * 100).toFixed(2)}%`,
+    color: p.slopeColor,
+  }))
 })
 
 const minElev = computed(() => (series.value.length ? Math.min(...series.value.map((p) => p.elev)) : 0))
@@ -199,7 +239,7 @@ const onLeave = () => {
         class="readout-badge elev floating-badge"
         :style="{ left: clampedPercent + '%' }"
       >
-        {{ Math.round(activePoint.elev) }} m
+        {{ Math.round(activePoint.elev) }} m<template v-if="colorBySlope"> ({{ activePoint.slope > 0 ? '+' : '' }}{{ activePoint.slope.toFixed(1) }}%)</template>
       </span>
     </div>
 
@@ -215,15 +255,25 @@ const onLeave = () => {
         @touchmove.passive="onTouchMove"
         @touchend="onLeave"
       >
+        <defs v-if="colorBySlope">
+          <linearGradient id="elevation-slope-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop
+              v-for="(stop, idx) in slopeGradientStops"
+              :key="idx"
+              :offset="stop.offset"
+              :stop-color="stop.color"
+            />
+          </linearGradient>
+        </defs>
         <path
           :d="svgPaths.area"
-          :fill="track.color || '#2563eb'"
-          fill-opacity="0.16"
+          :fill="colorBySlope ? 'url(#elevation-slope-grad)' : (track.color || '#2563eb')"
+          :fill-opacity="colorBySlope ? 0.24 : 0.16"
         />
         <path
           :d="svgPaths.line"
           fill="none"
-          :stroke="track.color || '#2563eb'"
+          :stroke="colorBySlope ? 'url(#elevation-slope-grad)' : (track.color || '#2563eb')"
           stroke-width="2"
           stroke-linejoin="round"
         />
@@ -244,7 +294,7 @@ const onLeave = () => {
         :style="{
           left: (activePoint.x / 600) * 100 + '%',
           top: (activePoint.y / 90) * 100 + '%',
-          backgroundColor: track.color || '#2563eb',
+          backgroundColor: colorBySlope ? activePoint.slopeColor : (track.color || '#2563eb'),
         }"
       ></div>
     </div>
