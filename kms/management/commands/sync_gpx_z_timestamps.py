@@ -124,14 +124,12 @@ class Command(BaseCommand):
                     if needs_ts and has_time:
                         obj.timestamps = new_times
                         obj.compute_duration()
-                    obj.save(
-                        update_fields=[
-                            "elevations",
-                            "timestamps",
-                            "elevation_gain",
-                            "elevation_profile",
-                            "duration",
-                        ]
+                    Kms.objects.filter(pk=obj.pk).update(
+                        elevations=obj.elevations,
+                        timestamps=obj.timestamps,
+                        elevation_gain=obj.elevation_gain,
+                        elevation_profile=obj.elevation_profile,
+                        duration=obj.duration,
                     )
                 updated += 1
 
