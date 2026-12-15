@@ -281,3 +281,13 @@ class KmsAdmin(gisadmin.GISModelAdmin):
 
 admin.site.register(Botes, BotesAdmin)
 admin.site.register(Kms, KmsAdmin)
+
+
+from .models import RouteGroup
+
+
+@admin.register(RouteGroup)
+class RouteGroupAdmin(admin.ModelAdmin):
+    list_display = ("name", "created_at")
+    search_fields = ("name",)
+    filter_horizontal = ("routes",)

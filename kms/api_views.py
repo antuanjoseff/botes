@@ -7,8 +7,13 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import OrderingFilter
 from django.db import models
 
-from .models import Kms
-from .serializers import KmsSerializer, KmsGeoJSONSerializer
+from .models import Kms, RouteGroup
+from .serializers import (
+    KmsSerializer,
+    KmsGeoJSONSerializer,
+    RouteGroupSerializer,
+    RouteGroupDetailSerializer,
+)
 from .filters import KmsFilterSet
 from .utils import build_gpx_response  # <-- Afegeix aquest import
 
@@ -84,3 +89,37 @@ class KmsViewSet(viewsets.ReadOnlyModelViewSet):
                 or 0,
             }
         )
+
+
+class RouteGroupViewSet(viewsets.ModelViewSet):
+    """API CRUD per a grups de rutes, amb accions per afegir/eliminar rutes."""
+
+    queryset = RouteGroup.objects.prefetch_related("routes").all()
+    permission_classes = [AllowAny]
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return RouteGroupDetailSerializer
+        return RouteGroupSerializer
+
+    @action(detail=True, methods=["post"])
+    def add_route(self, request, pk=None):
+        group = self.get_object()
+        route_id = request.data.get("route_id")
+        if not route_id:
+            return Response({"detail": "Cal indicar route_id."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            route = Kms.objects.get(pk=route_id)
+        except Kms.DoesNotExist:
+            return Response({"detail": "Ruta no trobada."}, status=status.HTTP_404_NOT_FOUND)
+        group.routes.add(route)
+        return Response(RouteGroupSerializer(group).data)
+
+    @action(detail=True, methods=["post"])
+    def remove_route(self, request, pk=None):
+        group = self.get_object()
+        route_id = request.data.get("route_id")
+        if not route_id:
+            return Response({"detail": "Cal indicar route_id."}, status=status.HTTP_400_BAD_REQUEST)
+        group.routes.remove(route_id)
+        return Response(RouteGroupSerializer(group).data)

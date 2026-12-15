@@ -3,7 +3,17 @@ import { ref, onMounted, computed } from 'vue'
 import MapComponent from './components/MapComponent.vue'
 import FilterPanel from './components/FilterPanel.vue'
 import ElevationChart from './components/ElevationChart.vue'
-import { fetchTracks, fetchTrackDetail, getTrackGpxUrl } from './api/kmsApi'
+import {
+  fetchTracks,
+  fetchTrackDetail,
+  getTrackGpxUrl,
+  fetchGroups,
+  fetchGroupDetail,
+  createGroup,
+  deleteGroup,
+  addRouteToGroup,
+  removeRouteFromGroup,
+} from './api/kmsApi'
 
 // Paleta de colors per diferenciar rutes simultànies al mapa i al sidebar
 const TRACK_COLORS = [
@@ -37,6 +47,14 @@ const mapRef = ref(null)
 const hoverPoint = ref(null)
 const chartDismissed = ref(false)
 const colorBySlope = ref(false)
+
+// Estat dels grups de rutes
+const activeTab = ref('routes') // 'routes' | 'groups'
+const groups = ref([])
+const activeGroupId = ref(null)
+const activeGroupRoutes = ref([])
+const newGroupName = ref('')
+const groupLoading = ref(false)
 
 const activeChartTrack = computed(() => {
   if (chartDismissed.value) return null
@@ -118,8 +136,95 @@ const formatDate = (date) => {
 
 onMounted(async () => {
   console.log('App montada, carregant últimes rutes...')
-  await loadLatestTracks()
+  await Promise.all([loadLatestTracks(), loadGroups()])
 })
+
+const loadGroups = async () => {
+  try {
+    groups.value = await fetchGroups()
+  } catch (err) {
+    console.error('Error carregant grups:', err)
+  }
+}
+
+const handleCreateGroup = async () => {
+  const name = newGroupName.value.trim()
+  if (!name) return
+  try {
+    await createGroup(name)
+    newGroupName.value = ''
+    await loadGroups()
+  } catch (err) {
+    console.error('Error creant grup:', err)
+    alert('No s\'ha pogut crear el grup (potser ja existeix un grup amb aquest nom).')
+  }
+}
+
+const handleDeleteGroup = async (group) => {
+  if (!window.confirm(`Vols eliminar el grup "${group.name}"? (Les rutes no s'eliminaran)`)) return
+  try {
+    await deleteGroup(group.id)
+    if (activeGroupId.value === group.id) {
+      activeGroupId.value = null
+      activeGroupRoutes.value = []
+      selectedTracks.value = []
+    }
+    await loadGroups()
+  } catch (err) {
+    console.error('Error eliminant grup:', err)
+  }
+}
+
+const selectGroup = async (group) => {
+  if (activeGroupId.value === group.id) {
+    activeGroupId.value = null
+    activeGroupRoutes.value = []
+    selectedTracks.value = []
+    return
+  }
+  groupLoading.value = true
+  try {
+    const detail = await fetchGroupDetail(group.id)
+    activeGroupId.value = group.id
+    activeGroupRoutes.value = detail.routes || []
+    chartDismissed.value = false
+    selectedTracks.value = (detail.routes || []).map((t, idx) => ({
+      ...t,
+      color: TRACK_COLORS[idx % TRACK_COLORS.length],
+    }))
+    if (typeof window !== 'undefined' && window.innerWidth <= 768 && bottomSheetState.value !== 'collapsed') {
+      bottomSheetState.value = 'collapsed'
+    }
+  } catch (err) {
+    console.error('Error carregant grup:', err)
+  } finally {
+    groupLoading.value = false
+  }
+}
+
+const handleRemoveRouteFromGroup = async (groupId, routeId) => {
+  try {
+    await removeRouteFromGroup(groupId, routeId)
+    activeGroupRoutes.value = activeGroupRoutes.value.filter((r) => r.id !== routeId)
+    selectedTracks.value = selectedTracks.value.filter((r) => r.id !== routeId)
+    await loadGroups()
+  } catch (err) {
+    console.error('Error traient ruta del grup:', err)
+  }
+}
+
+const handleAddRouteToGroup = async (track, event) => {
+  const groupId = Number(event.target.value)
+  if (!groupId) return
+  try {
+    await addRouteToGroup(groupId, track.id)
+    await loadGroups()
+  } catch (err) {
+    console.error('Error afegint ruta al grup:', err)
+  } finally {
+    event.target.value = ''
+  }
+}
 
 const loadTracks = async () => {
   loading.value = true
@@ -386,8 +491,29 @@ const downloadGPX = async (track) => {
           </div>
         </div>
 
-        <!-- Filtres -->
+        <!-- Pestanyes Rutes / Grups -->
+        <div class="sidebar-tabs">
+          <button
+            type="button"
+            class="sidebar-tab"
+            :class="{ active: activeTab === 'routes' }"
+            @click="activeTab = 'routes'"
+          >
+            Rutes ({{ totalCount || filteredTracks.length }})
+          </button>
+          <button
+            type="button"
+            class="sidebar-tab"
+            :class="{ active: activeTab === 'groups' }"
+            @click="activeTab = 'groups'"
+          >
+            Grups ({{ groups.length }})
+          </button>
+        </div>
+
+        <!-- Filtres (només a la pestanya Rutes) -->
         <FilterPanel
+          v-if="activeTab === 'routes'"
           @filter-change="handleFilterChange"
           @toggle-bbox-mode="handleToggleBboxMode"
           @toggle-circle-mode="handleToggleCircleMode"
@@ -398,8 +524,63 @@ const downloadGPX = async (track) => {
           class="filters-section"
         />
 
+        <!-- Panell de Grups -->
+        <div v-if="activeTab === 'groups'" class="groups-panel">
+          <form class="group-create-form" @submit.prevent="handleCreateGroup">
+            <input
+              v-model="newGroupName"
+              type="text"
+              placeholder="Nou grup (ex: GR-11)..."
+              class="group-input"
+            />
+            <button type="submit" class="btn-create-group" :disabled="!newGroupName.trim()">+ Crear</button>
+          </form>
+
+          <div v-if="groupLoading" class="list-status">Carregant grup...</div>
+          <div v-else-if="groups.length === 0" class="list-status">No hi ha grups creats</div>
+          <ul v-else class="track-list">
+            <li
+              v-for="group in groups"
+              :key="group.id"
+              class="track-card group-card"
+              :class="{ active: activeGroupId === group.id }"
+              @click="selectGroup(group)"
+            >
+              <div class="group-card-header">
+                <div class="group-card-info">
+                  <span class="track-name">{{ group.name }}</span>
+                  <span class="group-count-badge">{{ group.route_count }} rutes</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-delete-group"
+                  @click.stop="handleDeleteGroup(group)"
+                  title="Eliminar grup"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <ul v-if="activeGroupId === group.id && activeGroupRoutes.length" class="group-routes-sublist" @click.stop>
+                <li v-for="(r, idx) in activeGroupRoutes" :key="r.id" class="group-route-row">
+                  <span class="track-color-dot" :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] }"></span>
+                  <span class="group-route-name">{{ r.ruta }}</span>
+                  <button
+                    type="button"
+                    class="btn-remove-from-group"
+                    @click="handleRemoveRouteFromGroup(group.id, r.id)"
+                    title="Treure del grup"
+                  >
+                    −
+                  </button>
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+
         <!-- Llista de rutes -->
-        <div class="track-list-container">
+        <div v-else class="track-list-container">
           <div
             class="list-header"
             @click="toggleBottomSheet"
@@ -460,6 +641,16 @@ const downloadGPX = async (track) => {
                         <line x1="12" y1="15" x2="12" y2="3"></line>
                       </svg>
                     </button>
+                    <select
+                      v-if="groups.length > 0"
+                      class="add-to-group-select"
+                      @click.stop
+                      @change="handleAddRouteToGroup(track, $event)"
+                      title="Afegir a un grup"
+                    >
+                      <option value="">+</option>
+                      <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+                    </select>
                   </div>
                   <svg
                     v-if="track.elevation_profile && getElevationSvgPaths(track.elevation_profile)"
@@ -785,6 +976,169 @@ const downloadGPX = async (track) => {
     padding-top: 0.45rem;
   }
 }
+.sidebar-tabs {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.4rem 0.65rem;
+  border-bottom: 1px solid #f0f0f0;
+  flex-shrink: 0;
+}
+
+.sidebar-tab {
+  flex: 1;
+  padding: 0.32rem 0.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sidebar-tab.active {
+  background: #2563eb;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.groups-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.group-create-form {
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.55rem 0.65rem;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.group-input {
+  flex: 1;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+
+.btn-create-group {
+  padding: 0.35rem 0.65rem;
+  border: none;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-create-group:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.group-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.group-card-info {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.group-count-badge {
+  padding: 0.1rem 0.4rem;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.btn-delete-group {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.btn-delete-group:hover {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.group-routes-sublist {
+  list-style: none;
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.group-route-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: #334155;
+}
+
+.group-route-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.btn-remove-from-group {
+  border: none;
+  background: #f1f5f9;
+  color: #64748b;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-remove-from-group:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.add-to-group-select {
+  width: 22px;
+  height: 18px;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 0.7rem;
+  cursor: pointer;
+  padding: 0;
+  text-align: center;
+}
+
 .sort-select {
   margin-left: auto;
   padding: 0.2rem 0.45rem;

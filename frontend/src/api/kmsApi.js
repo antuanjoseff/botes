@@ -89,3 +89,33 @@ export const fetchStats = async (filters = {}) => {
 }
 
 export const getTrackGpxUrl = (id) => `${API_BASE_URL}/kms/${id}/gpx/`
+
+// API de grups de rutes
+export const fetchGroups = async () => {
+  const response = await apiClient.get('/groups/')
+  return response.data.results ?? response.data
+}
+
+export const fetchGroupDetail = async (id) => {
+  const response = await apiClient.get(`/groups/${id}/`)
+  return response.data
+}
+
+export const createGroup = async (name, description = '') => {
+  const response = await apiClient.post('/groups/', { name, description })
+  return response.data
+}
+
+export const deleteGroup = async (id) => {
+  await apiClient.delete(`/groups/${id}/`)
+}
+
+export const addRouteToGroup = async (groupId, routeId) => {
+  const response = await apiClient.post(`/groups/${groupId}/add_route/`, { route_id: routeId })
+  return response.data
+}
+
+export const removeRouteFromGroup = async (groupId, routeId) => {
+  const response = await apiClient.post(`/groups/${groupId}/remove_route/`, { route_id: routeId })
+  return response.data
+}

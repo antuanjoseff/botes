@@ -255,3 +255,20 @@ class Kms(models.Model):
         return cell_html % self.distancia
 
     colored_is_long.allow_tags = True
+
+
+class RouteGroup(models.Model):
+    """Grup de rutes (ex: etapes del GR-11) per visualitzar-les en bloc."""
+
+    name = models.CharField(max_length=150, unique=True, verbose_name="Nom del grup")
+    description = models.TextField(default="", blank=True, verbose_name="Descripció")
+    routes = models.ManyToManyField(Kms, related_name="groups", blank=True, verbose_name="Rutes")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Grup de rutes"
+        verbose_name_plural = "Grups de rutes"
+
+    def __str__(self):
+        return self.name
