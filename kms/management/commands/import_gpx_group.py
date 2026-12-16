@@ -1,6 +1,7 @@
 import datetime
 import math
 import os
+import re
 import gpxpy
 from django.contrib.gis.geos import LineString, MultiLineString, Point
 from django.core.management.base import BaseCommand
@@ -19,6 +20,17 @@ class Command(BaseCommand):
             help="Nom del grup de rutes (per defecte el nom de la carpeta).",
         )
         parser.add_argument(
+            "--parent",
+            type=str,
+            default=None,
+            help="Nom del grup pare (opcional).",
+        )
+        parser.add_argument(
+            "--numbered-subfolders",
+            action="store_true",
+            help="Importa les subcarpetes numerades (1..6) com a subgrups del grup --group.",
+        )
+        parser.add_argument(
             "--dry-run",
             action="store_true",
             help="Simula la importació sense desar res a la base de dades.",
@@ -27,22 +39,56 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         folder = options["folder"]
         group_name = options["group"] or os.path.basename(os.path.normpath(folder))
+        parent_name = options["parent"]
+        numbered_subfolders = options["numbered_subfolders"]
         dry_run = options["dry_run"]
 
         if not os.path.isdir(folder):
             self.stderr.write(self.style.ERROR(f"No existeix la carpeta: {folder}"))
             return
 
+        if numbered_subfolders:
+            subfolders = sorted(
+                d for d in os.listdir(folder)
+                if os.path.isdir(os.path.join(folder, d)) and re.match(r"^0?[1-6](\D|$)", d)
+            )
+            if not subfolders:
+                self.stderr.write(self.style.ERROR(f"No s'han trobat subcarpetes numerades (1-6) a {folder}"))
+                return
+
+            self.stdout.write(f"Grup pare: '{group_name}' | Subcarpetes trobades: {subfolders}")
+            parent_group = None
+            if not dry_run:
+                parent_group, _ = RouteGroup.objects.get_or_create(name=group_name)
+
+            for sub in subfolders:
+                sub_path = os.path.join(folder, sub)
+                self._import_folder(sub_path, sub, parent_group=parent_group, dry_run=dry_run)
+            return
+
+        parent_group = None
+        if parent_name and not dry_run:
+            parent_group, _ = RouteGroup.objects.get_or_create(name=parent_name)
+
+        self._import_folder(folder, group_name, parent_group=parent_group, dry_run=dry_run)
+
+    def _import_folder(self, folder, group_name, parent_group=None, dry_run=False):
         gpx_files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".gpx"))
         if not gpx_files:
-            self.stderr.write(self.style.ERROR(f"No s'han trobat fitxers .gpx a {folder}"))
+            self.stderr.write(self.style.WARNING(f"No s'han trobat fitxers .gpx a {folder}"))
             return
 
         self.stdout.write(f"Trobats {len(gpx_files)} fitxers .gpx a {folder} -> Grup: '{group_name}'")
 
         group = None
         if not dry_run:
-            group, created = RouteGroup.objects.get_or_create(name=group_name)
+            group, created = RouteGroup.objects.get_or_create(
+                name=group_name,
+                defaults={"parent": parent_group},
+            )
+            if not created and parent_group and group.parent_id != parent_group.pk:
+                group.parent = parent_group
+                group.save(update_fields=["parent"])
             if created:
                 self.stdout.write(f"Creat nou grup: '{group_name}'")
 

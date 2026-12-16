@@ -288,6 +288,6 @@ from .models import RouteGroup
 
 @admin.register(RouteGroup)
 class RouteGroupAdmin(admin.ModelAdmin):
-    list_display = ("name", "created_at")
+    list_display = ("name", "parent", "created_at")
     search_fields = ("name",)
     filter_horizontal = ("routes",)

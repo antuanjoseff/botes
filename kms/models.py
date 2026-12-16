@@ -258,10 +258,18 @@ class Kms(models.Model):
 
 
 class RouteGroup(models.Model):
-    """Grup de rutes (ex: etapes del GR-11) per visualitzar-les en bloc."""
+    """Grup de rutes (ex: etapes del GR-11) per visualitzar-les en bloc. Suporta subgrups."""
 
     name = models.CharField(max_length=150, unique=True, verbose_name="Nom del grup")
     description = models.TextField(default="", blank=True, verbose_name="Descripció")
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        related_name="subgroups",
+        on_delete=models.SET_NULL,
+        verbose_name="Grup pare",
+    )
     routes = models.ManyToManyField(Kms, related_name="groups", blank=True, verbose_name="Rutes")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -269,6 +277,27 @@ class RouteGroup(models.Model):
         ordering = ["name"]
         verbose_name = "Grup de rutes"
         verbose_name_plural = "Grups de rutes"
+
+    def get_all_routes(self, _visited=None):
+        """Retorna totes les rutes del grup i de tots els seus subgrups (sense duplicats)."""
+        if _visited is None:
+            _visited = set()
+        if self.pk in _visited:
+            return []
+        _visited.add(self.pk)
+
+        seen_ids = set()
+        result = []
+        for r in self.routes.all():
+            if r.pk not in seen_ids:
+                seen_ids.add(r.pk)
+                result.append(r)
+        for sub in self.subgroups.all():
+            for r in sub.get_all_routes(_visited):
+                if r.pk not in seen_ids:
+                    seen_ids.add(r.pk)
+                    result.append(r)
+        return result
 
     def __str__(self):
         return self.name

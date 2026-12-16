@@ -101,8 +101,8 @@ export const fetchGroupDetail = async (id) => {
   return response.data
 }
 
-export const createGroup = async (name, description = '') => {
-  const response = await apiClient.post('/groups/', { name, description })
+export const createGroup = async (name, description = '', parent = null) => {
+  const response = await apiClient.post('/groups/', { name, description, parent })
   return response.data
 }
 

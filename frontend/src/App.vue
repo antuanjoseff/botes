@@ -52,12 +52,61 @@ const colorBySlope = ref(false)
 const activeTab = ref('routes') // 'routes' | 'groups'
 const groups = ref([])
 const activeGroupId = ref(null)
+const activeGroupName = ref('')
 const activeGroupRoutes = ref([])
+const focusedGroupRouteId = ref(null)
 const newGroupName = ref('')
+const newGroupParent = ref('')
 const groupLoading = ref(false)
+
+const buildCombinedGroupTrack = (name, routes) => {
+  const allCoords = []
+  const allElevs = []
+  for (const r of routes) {
+    const geom = r.geojson?.geometry
+    const coords =
+      geom?.type === 'MultiLineString'
+        ? geom.coordinates.flat()
+        : geom?.type === 'LineString'
+          ? geom.coordinates
+          : []
+    const elevs = r.elevations || []
+    const len = Math.min(coords.length, elevs.length)
+    if (len < 2) continue
+    allCoords.push(coords.slice(0, len))
+    for (let i = 0; i < len; i++) {
+      allElevs.push(elevs[i])
+    }
+  }
+  if (allElevs.filter((e) => e !== null).length < 2) return null
+  return {
+    id: `group-${activeGroupId.value}`,
+    ruta: `${name} (${routes.length} etapes)`,
+    color: '#2563eb',
+    geojson: {
+      type: 'Feature',
+      geometry: { type: 'MultiLineString', coordinates: allCoords },
+    },
+    elevations: allElevs,
+  }
+}
 
 const activeChartTrack = computed(() => {
   if (chartDismissed.value) return null
+
+  if (activeGroupId.value !== null && activeGroupRoutes.value.length > 0) {
+    if (focusedGroupRouteId.value !== null) {
+      const idx = activeGroupRoutes.value.findIndex((r) => r.id === focusedGroupRouteId.value)
+      if (idx !== -1) {
+        const r = activeGroupRoutes.value[idx]
+        if (r.elevations && r.elevations.filter((e) => e !== null).length >= 2) {
+          return { ...r, color: TRACK_COLORS[idx % TRACK_COLORS.length] }
+        }
+      }
+    }
+    return buildCombinedGroupTrack(activeGroupName.value, activeGroupRoutes.value)
+  }
+
   for (let i = selectedTracks.value.length - 1; i >= 0; i--) {
     const t = selectedTracks.value[i]
     if (t.elevations && t.elevations.filter((e) => e !== null).length >= 2) {
@@ -151,8 +200,9 @@ const handleCreateGroup = async () => {
   const name = newGroupName.value.trim()
   if (!name) return
   try {
-    await createGroup(name)
+    await createGroup(name, '', newGroupParent.value ? Number(newGroupParent.value) : null)
     newGroupName.value = ''
+    newGroupParent.value = ''
     await loadGroups()
   } catch (err) {
     console.error('Error creant grup:', err)
@@ -178,7 +228,9 @@ const handleDeleteGroup = async (group) => {
 const selectGroup = async (group) => {
   if (activeGroupId.value === group.id) {
     activeGroupId.value = null
+    activeGroupName.value = ''
     activeGroupRoutes.value = []
+    focusedGroupRouteId.value = null
     selectedTracks.value = []
     return
   }
@@ -186,7 +238,9 @@ const selectGroup = async (group) => {
   try {
     const detail = await fetchGroupDetail(group.id)
     activeGroupId.value = group.id
+    activeGroupName.value = detail.name || group.name
     activeGroupRoutes.value = detail.routes || []
+    focusedGroupRouteId.value = null
     chartDismissed.value = false
     selectedTracks.value = (detail.routes || []).map((t, idx) => ({
       ...t,
@@ -199,6 +253,14 @@ const selectGroup = async (group) => {
     console.error('Error carregant grup:', err)
   } finally {
     groupLoading.value = false
+  }
+}
+
+const focusGroupRoute = (route) => {
+  chartDismissed.value = false
+  focusedGroupRouteId.value = focusedGroupRouteId.value === route.id ? null : route.id
+  if (typeof window !== 'undefined' && window.innerWidth <= 768 && bottomSheetState.value !== 'collapsed') {
+    bottomSheetState.value = 'collapsed'
   }
 }
 
@@ -533,6 +595,10 @@ const downloadGPX = async (track) => {
               placeholder="Nou grup (ex: GR-11)..."
               class="group-input"
             />
+            <select v-if="groups.length > 0" v-model="newGroupParent" class="group-parent-select" title="Grup pare (opcional)">
+              <option value="">Arrel</option>
+              <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+            </select>
             <button type="submit" class="btn-create-group" :disabled="!newGroupName.trim()">+ Crear</button>
           </form>
 
@@ -548,8 +614,11 @@ const downloadGPX = async (track) => {
             >
               <div class="group-card-header">
                 <div class="group-card-info">
-                  <span class="track-name">{{ group.name }}</span>
+                  <span class="track-name">
+                    <span v-if="group.parent_name" class="group-parent-prefix">{{ group.parent_name }} / </span>{{ group.name }}
+                  </span>
                   <span class="group-count-badge">{{ group.route_count }} rutes</span>
+                  <span v-if="group.subgroup_count > 0" class="group-sub-badge">{{ group.subgroup_count }} sub</span>
                 </div>
                 <button
                   type="button"
@@ -562,17 +631,96 @@ const downloadGPX = async (track) => {
               </div>
 
               <ul v-if="activeGroupId === group.id && activeGroupRoutes.length" class="group-routes-sublist" @click.stop>
-                <li v-for="(r, idx) in activeGroupRoutes" :key="r.id" class="group-route-row">
-                  <span class="track-color-dot" :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] }"></span>
-                  <span class="group-route-name">{{ r.ruta }}</span>
-                  <button
-                    type="button"
-                    class="btn-remove-from-group"
-                    @click="handleRemoveRouteFromGroup(group.id, r.id)"
-                    title="Treure del grup"
-                  >
-                    −
-                  </button>
+                <li
+                  v-for="(r, idx) in activeGroupRoutes"
+                  :key="r.id"
+                  class="track-card group-route-card"
+                  :class="{ active: focusedGroupRouteId === r.id }"
+                  :style="{ borderLeftColor: TRACK_COLORS[idx % TRACK_COLORS.length] }"
+                  @click="focusGroupRoute(r)"
+                >
+                  <div class="track-card-main">
+                    <div class="track-card-top">
+                      <div class="track-name-row">
+                        <span
+                          class="track-color-dot"
+                          :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] }"
+                        ></span>
+                        <span class="track-name">{{ r.ruta }}</span>
+                        <button
+                          class="btn-download"
+                          @click.stop="downloadGPX(r)"
+                          title="Descarregar GPX"
+                        >
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-remove-from-group"
+                          @click.stop="handleRemoveRouteFromGroup(group.id, r.id)"
+                          title="Treure aquesta ruta del grup"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <svg
+                        v-if="r.elevation_profile && getElevationSvgPaths(r.elevation_profile)"
+                        class="elevation-sparkline"
+                        viewBox="0 0 68 24"
+                        preserveAspectRatio="none"
+                      >
+                        <path
+                          :d="getElevationSvgPaths(r.elevation_profile).area"
+                          :fill="TRACK_COLORS[idx % TRACK_COLORS.length]"
+                          fill-opacity="0.18"
+                        />
+                        <path
+                          :d="getElevationSvgPaths(r.elevation_profile).line"
+                          fill="none"
+                          :stroke="TRACK_COLORS[idx % TRACK_COLORS.length]"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </div>
+                    <div class="track-card-bottom">
+                      <div class="track-pills-group">
+                        <span
+                          class="track-stat-pill"
+                          :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] + '1a' }"
+                        >
+                          ↔ {{ r.distancia }} km
+                        </span>
+                        <span
+                          v-if="r.elevation_gain != null"
+                          class="track-stat-pill"
+                          :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] + '1a' }"
+                        >
+                          ↗ {{ r.elevation_gain }} m
+                        </span>
+                        <span
+                          v-if="r.duration"
+                          class="track-stat-pill"
+                          :style="{ backgroundColor: TRACK_COLORS[idx % TRACK_COLORS.length] + '1a' }"
+                        >
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                          </svg>
+                          {{ r.duration }}
+                        </span>
+                      </div>
+                      <div class="track-right-meta">
+                        <span class="date">{{ formatDate(r.date) }}</span>
+                      </div>
+                    </div>
+                  </div>
                 </li>
               </ul>
             </li>
@@ -1025,6 +1173,31 @@ const downloadGPX = async (track) => {
   font-size: 0.78rem;
 }
 
+.group-parent-select {
+  max-width: 90px;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  background: #f8fafc;
+  color: #334155;
+}
+
+.group-parent-prefix {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.group-sub-badge {
+  padding: 0.1rem 0.38rem;
+  background: #f1f5f9;
+  color: #475569;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .btn-create-group {
   padding: 0.35rem 0.65rem;
   border: none;
@@ -1082,14 +1255,18 @@ const downloadGPX = async (track) => {
 
 .group-routes-sublist {
   list-style: none;
-  margin-top: 0.45rem;
-  padding-top: 0.4rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
   border-top: 1px solid #f1f5f9;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  max-height: 180px;
+  gap: 0.4rem;
+  max-height: 55vh;
   overflow-y: auto;
+}
+
+.group-route-card {
+  border-left-width: 3px;
 }
 
 .group-route-row {

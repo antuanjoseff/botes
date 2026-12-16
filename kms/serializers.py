@@ -19,7 +19,11 @@ class KmsGeoJSONSerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Kms
-        fields = ['id', 'ruta', 'date', 'distancia', 'botes', 'comentari', 'geojson', 'elevations', 'timestamps']
+        fields = [
+            'id', 'ruta', 'date', 'distancia', 'botes', 'comentari',
+            'elevation_profile', 'elevation_gain', 'duration',
+            'geojson', 'elevations', 'timestamps',
+        ]
     
     def get_geojson(self, obj):
         """Convierte la geometría MultiLineString a GeoJSON."""
@@ -43,23 +47,42 @@ class KmsGeoJSONSerializer(serializers.ModelSerializer):
 
 
 class RouteGroupSerializer(serializers.ModelSerializer):
-    """Serializer resumit per a grups de rutes."""
+    """Serializer resumit per a grups de rutes (amb suport per a subgrups)."""
 
-    route_count = serializers.IntegerField(source="routes.count", read_only=True)
+    route_count = serializers.SerializerMethodField()
+    subgroup_count = serializers.IntegerField(source="subgroups.count", read_only=True)
+    parent_name = serializers.CharField(source="parent.name", read_only=True, default=None)
     route_ids = serializers.PrimaryKeyRelatedField(
         source="routes", many=True, queryset=Kms.objects.all(), required=False
     )
 
     class Meta:
         model = RouteGroup
-        fields = ["id", "name", "description", "route_count", "route_ids", "created_at"]
+        fields = [
+            "id",
+            "name",
+            "description",
+            "parent",
+            "parent_name",
+            "subgroup_count",
+            "route_count",
+            "route_ids",
+            "created_at",
+        ]
+
+    def get_route_count(self, obj):
+        return len(obj.get_all_routes())
 
 
 class RouteGroupDetailSerializer(serializers.ModelSerializer):
-    """Serializer complet d'un grup amb totes les rutes en GeoJSON per mostrar-les en bloc."""
+    """Serializer complet d'un grup amb totes les seves rutes i les dels seus subgrups."""
 
-    routes = KmsGeoJSONSerializer(many=True, read_only=True)
+    routes = serializers.SerializerMethodField()
+    subgroups = RouteGroupSerializer(many=True, read_only=True)
 
     class Meta:
         model = RouteGroup
-        fields = ["id", "name", "description", "routes", "created_at"]
+        fields = ["id", "name", "description", "parent", "subgroups", "routes", "created_at"]
+
+    def get_routes(self, obj):
+        return KmsGeoJSONSerializer(obj.get_all_routes(), many=True).data
