@@ -61,9 +61,16 @@ class Command(BaseCommand):
             if not dry_run:
                 parent_group, _ = RouteGroup.objects.get_or_create(name=group_name)
 
+            seen_routes = set()
             for sub in subfolders:
                 sub_path = os.path.join(folder, sub)
-                self._import_folder(sub_path, sub, parent_group=parent_group, dry_run=dry_run)
+                self._import_folder(
+                    sub_path,
+                    sub,
+                    parent_group=parent_group,
+                    dry_run=dry_run,
+                    seen_routes=seen_routes,
+                )
             return
 
         parent_group = None
@@ -72,7 +79,7 @@ class Command(BaseCommand):
 
         self._import_folder(folder, group_name, parent_group=parent_group, dry_run=dry_run)
 
-    def _import_folder(self, folder, group_name, parent_group=None, dry_run=False):
+    def _import_folder(self, folder, group_name, parent_group=None, dry_run=False, seen_routes=None):
         gpx_files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".gpx"))
         if not gpx_files:
             self.stderr.write(self.style.WARNING(f"No s'han trobat fitxers .gpx a {folder}"))
@@ -147,6 +154,13 @@ class Command(BaseCommand):
                     gpx_date = first_t.date()
             if not gpx_date:
                 gpx_date = datetime.date.today()
+
+            route_key = (ruta_name, gpx_date, dist_km)
+            if seen_routes is not None:
+                if route_key in seen_routes:
+                    self.stdout.write(f"[DUPLICAT] {filename} -> '{ruta_name}' ja importat en una carpeta anterior, omès.")
+                    continue
+                seen_routes.add(route_key)
 
             self.stdout.write(f"[GPX] {filename} -> '{ruta_name}' ({dist_km} km, {gpx_date})")
 
