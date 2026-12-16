@@ -288,11 +288,11 @@ class RouteGroup(models.Model):
 
         seen_ids = set()
         result = []
-        for r in self.routes.all():
+        for r in self.routes.all().order_by("date", "id"):
             if r.pk not in seen_ids:
                 seen_ids.add(r.pk)
                 result.append(r)
-        for sub in self.subgroups.all():
+        for sub in self.subgroups.all().order_by("name"):
             for r in sub.get_all_routes(_visited):
                 if r.pk not in seen_ids:
                     seen_ids.add(r.pk)

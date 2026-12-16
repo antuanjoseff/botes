@@ -196,6 +196,25 @@ const loadGroups = async () => {
   }
 }
 
+const sortedGroups = computed(() => {
+  const byParent = new Map()
+  for (const g of groups.value) {
+    const key = g.parent || null
+    if (!byParent.has(key)) byParent.set(key, [])
+    byParent.get(key).push(g)
+  }
+  const result = []
+  const visit = (parentId, depth) => {
+    const list = (byParent.get(parentId) || []).slice().sort((a, b) => a.name.localeCompare(b.name))
+    for (const item of list) {
+      result.push({ ...item, _depth: depth })
+      visit(item.id, depth + 1)
+    }
+  }
+  visit(null, 0)
+  return result
+})
+
 const handleCreateGroup = async () => {
   const name = newGroupName.value.trim()
   if (!name) return
@@ -606,10 +625,11 @@ const downloadGPX = async (track) => {
           <div v-else-if="groups.length === 0" class="list-status">No hi ha grups creats</div>
           <ul v-else class="track-list">
             <li
-              v-for="group in groups"
+              v-for="group in sortedGroups"
               :key="group.id"
               class="track-card group-card"
-              :class="{ active: activeGroupId === group.id }"
+              :class="{ active: activeGroupId === group.id, 'is-subgroup': group._depth > 0 }"
+              :style="group._depth > 0 ? { marginLeft: group._depth * 14 + 'px' } : {}"
               @click="selectGroup(group)"
             >
               <div class="group-card-header">

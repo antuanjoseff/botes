@@ -805,7 +805,7 @@ const syncTracksOnMap = (tracks) => {
     }
 
     // Afegir rutes noves
-    let lastAddedGeojson = null
+    const newlyAddedGeojsons = []
     for (const track of tracks) {
       if (!track.geojson) continue
       const layerId = `track-layer-${track.id}`
@@ -832,12 +832,12 @@ const syncTracksOnMap = (tracks) => {
         if (props.colorBySlope) {
           applyTrackColorMode(track)
         }
-        lastAddedGeojson = track.geojson
+        newlyAddedGeojsons.push(track.geojson)
       }
     }
 
-    if (lastAddedGeojson) {
-      fitMapToTrack(lastAddedGeojson)
+    if (newlyAddedGeojsons.length > 0) {
+      fitMapToTracks(newlyAddedGeojsons)
     }
     mapError.value = null
   } catch (error) {
@@ -875,25 +875,46 @@ const getMapPadding = () => {
   }
 }
 
-const fitMapToTrack = (geojson) => {
+const fitMapToTracks = (geojsons) => {
   try {
-    const coords = geojson.geometry.coordinates.flat()
-    if (coords.length === 0) return
+    let minLon = Infinity
+    let minLat = Infinity
+    let maxLon = -Infinity
+    let maxLat = -Infinity
 
-    const bbox = coords.reduce(
-      (acc, coord) => [
-        [Math.min(acc[0][0], coord[0]), Math.min(acc[0][1], coord[1])],
-        [Math.max(acc[1][0], coord[0]), Math.max(acc[1][1], coord[1])],
-      ],
-      [[Infinity, Infinity], [-Infinity, -Infinity]]
-    )
+    for (const geojson of geojsons) {
+      const geom = geojson?.geometry
+      if (!geom) continue
+      const coords =
+        geom.type === 'MultiLineString'
+          ? geom.coordinates.flat()
+          : geom.type === 'LineString'
+            ? geom.coordinates
+            : []
+      for (const coord of coords) {
+        if (coord[0] < minLon) minLon = coord[0]
+        if (coord[1] < minLat) minLat = coord[1]
+        if (coord[0] > maxLon) maxLon = coord[0]
+        if (coord[1] > maxLat) maxLat = coord[1]
+      }
+    }
 
-    if (bbox[0][0] !== Infinity && bbox[1][0] !== -Infinity) {
-      map.fitBounds(bbox, { padding: getMapPadding() })
+    if (minLon !== Infinity && maxLon !== -Infinity) {
+      map.fitBounds(
+        [
+          [minLon, minLat],
+          [maxLon, maxLat],
+        ],
+        { padding: getMapPadding() }
+      )
     }
   } catch (error) {
     console.error('Error fitting bounds:', error)
   }
+}
+
+const fitMapToTrack = (geojson) => {
+  fitMapToTracks([geojson])
 }
 
 
