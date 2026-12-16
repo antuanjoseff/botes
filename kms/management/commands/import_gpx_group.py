@@ -105,8 +105,15 @@ class Command(BaseCommand):
         for filename in gpx_files:
             filepath = os.path.join(folder, filename)
             try:
-                with open(filepath, "r", encoding="utf-8") as f:
-                    gpx = gpxpy.parse(f)
+                with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+                    raw_xml = f.read()
+                try:
+                    gpx = gpxpy.parse(raw_xml)
+                except Exception:
+                    # Fallback per a GPX amb prefixos XML no declarats dins <extensions>
+                    cleaned = re.sub(r"<extensions>.*?</extensions>", "", raw_xml, flags=re.DOTALL)
+                    cleaned = re.sub(r"</?[a-zA-Z0-9_-]+:([a-zA-Z0-9_-]+)", lambda m: m.group(0).split(":")[0][0:1] + m.group(1) if not m.group(0).startswith("</") else "</" + m.group(1), cleaned)
+                    gpx = gpxpy.parse(cleaned)
             except Exception as exc:
                 self.stderr.write(f"[ERROR] {filename}: {exc}")
                 continue
@@ -155,7 +162,15 @@ class Command(BaseCommand):
             if not gpx_date:
                 gpx_date = datetime.date.today()
 
-            route_key = (ruta_name, gpx_date, dist_km)
+            first_coord = all_segments[0].coords[0]
+            last_coord = all_segments[-1].coords[-1]
+            route_key = (
+                round(first_coord[0], 3),
+                round(first_coord[1], 3),
+                round(last_coord[0], 3),
+                round(last_coord[1], 3),
+                dist_km,
+            )
             if seen_routes is not None:
                 if route_key in seen_routes:
                     self.stdout.write(f"[DUPLICAT] {filename} -> '{ruta_name}' ja importat en una carpeta anterior, omès.")
