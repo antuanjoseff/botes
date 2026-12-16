@@ -80,7 +80,10 @@ class Command(BaseCommand):
         self._import_folder(folder, group_name, parent_group=parent_group, dry_run=dry_run)
 
     def _import_folder(self, folder, group_name, parent_group=None, dry_run=False, seen_routes=None):
-        gpx_files = sorted(f for f in os.listdir(folder) if f.lower().endswith(".gpx"))
+        gpx_files = sorted(
+            (f for f in os.listdir(folder) if f.lower().endswith(".gpx")),
+            key=lambda s: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)],
+        )
         if not gpx_files:
             self.stderr.write(self.style.WARNING(f"No s'han trobat fitxers .gpx a {folder}"))
             return
